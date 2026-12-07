@@ -144,7 +144,7 @@ Memboard 是一个独立的 Vite + React 应用。默认情况下，其开发服
 - **`context-ledger.md`** — 由 blueprint、builder、bailiff 和 inquest 维护。每个技能完成时会覆盖自己的区段，而非持续追加，因此文件始终保持精简。Scout 通过它区分计划内变更与意外漂移。
 - **`history/`** — charter 会压缩旧的漂移报告和账本归档，防止历史记录无限增长。
 
-完整协议：[charter/references/context-ledger-spec.md](./charter/references/context-ledger-spec.md)
+账本 CLI 与不变量：[charter/scripts/ledger.py](./charter/scripts/ledger.py)
 
 ## 安装
 

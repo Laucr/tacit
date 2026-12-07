@@ -140,7 +140,7 @@ Skills share context through files in `.claude/memory/` (created in target proje
 - **`context-ledger.md`** — maintained by blueprint, builder, bailiff, and inquest. Each skill overwrites its own section on completion (never appends), keeping the file small. Scout reads it to distinguish planned changes from drift.
 - **`history/`** — charter compacts old drift reports and ledger archives to prevent unbounded growth.
 
-Full protocol: [charter/references/context-ledger-spec.md](./charter/references/context-ledger-spec.md)
+Full ledger CLI & invariants: [charter/scripts/ledger.py](./charter/scripts/ledger.py)
 
 ## Installation
 
@@ -194,7 +194,7 @@ Preflight refuses to tag on a dirty tree or an already-tagged HEAD unless `--for
 - `.policy/core/` — the base narrative, no long-term-memory references.
 - `.policy/vec-memory/` — the same narrative with long-term-memory rules and route entries woven in. Currently backed by the `honcho-*` skill set; the `vec-memory` name is deliberately capability-scoped so the underlying tool can change without a rename.
 
-The installer picks the variant based on the enabled group set (`--groups core,vec-memory` → `vec-memory`, otherwise `core`). Both files must be kept in step for the shared narrative; the divergences are the point. There is no lint step — a `diff` between the two `.md` files is the review surface.
+The installer picks the variant based on the enabled group set (`--groups core,vec-memory` → `vec-memory`, otherwise `core`). Both files must stay in step for the shared narrative — enforced mechanically by `python3 .scripts/lint_repo.py --strict-docs` (run via `bash .scripts/run_checks.sh --strict-docs`).
 
 Legacy: `--groups honcho` and `--enable-group honcho` still work and silently alias to `vec-memory`.
 

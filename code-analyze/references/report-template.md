@@ -79,13 +79,9 @@ For deep mode: include Mermaid sequence or flowchart diagram.}
 
 > **Deep mode only.** Omit this section entirely in quick mode.
 
-{Mermaid flowcharts following [flowchart-constraints.md](../references/flowchart-constraints.md).
-
-Rules:
-- Cap at 30 nodes per diagram. If the flow exceeds 30 nodes, split into sub-diagrams.
-- Use subgraph blocks to group related nodes.
-- Color external calls (DB, RPC, API) with `fill:#f96`.
-- Label edges with the data being passed.}
+{Mermaid flowcharts validated by `.scripts/validate_artifacts.py --mermaid-only`:
+- `flowchart TD`, camelCase node IDs, double-quoted labels (`id["..."]`), ≤30 nodes.
+- Color external calls (DB, RPC, API) with `fill:#f96`; label edges with data passed.}
 
 ```mermaid
 graph TD
