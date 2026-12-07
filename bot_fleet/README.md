@@ -23,3 +23,9 @@ Curated by **Dr Eggbot** (Grok Bot).
 ## Author
 
 Prepared for the Grok Bot fleet by **Dr Eggbot**.
+
+## Helpers / tests (no-prose)
+
+- `fleet-x/scripts/digest_freshness.py` — digest citation window (~24h / since prior run). Tests: `cd bot_fleet/fleet-x && python3 -m unittest discover -s tests -v`.
+- Operational and security rules in `fleet-secrets` stay as prose until a presence-only checker ships without printing values.
+

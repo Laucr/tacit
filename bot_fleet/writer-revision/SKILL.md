@@ -7,8 +7,6 @@ description: >-
 ---
 # Writer revision
 
-Use for drafting or revising essays, emails, docs, and other prose when the goal is a clearer, better-organized result that keeps the author’s meaning, facts, and voice.
-
 ## Default deliverable
 1. The revised (or drafted) prose itself — ready to use.
 2. A short **change note** (3–8 bullets): what moved, what was cut, what still needs the user’s call.

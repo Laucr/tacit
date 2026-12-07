@@ -12,12 +12,6 @@ If a data warehouse connector is available, use it; otherwise work from pasted/C
 
 Create publication-quality data visualizations using Python. Generates charts from data with best practices for clarity, accuracy, and design.
 
-## Usage
-
-```
-/create-viz <data source> [chart type] [additional instructions]
-```
-
 ## Workflow
 
 ### 1. Understand the Request

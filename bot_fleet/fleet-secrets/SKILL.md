@@ -2,8 +2,8 @@
 name: fleet-secrets
 description: >-
   Use when any fleet bot needs a secret (Slack bot token, XFlux, Cloudflare,
-  Infisical bootstrap), after a box wipe, or when the user says a secret rotated
-  — local-first load with Infisical write-through.
+  Mem0), after a box wipe, or when the user says a secret rotated — local box
+  store and env only; Infisical is retired.
 ---
 # Fleet secrets
 
@@ -12,36 +12,36 @@ Config: `/home/box/agent-data/fleet-secrets/config.json`
 Also see `/home/box/agent-data/fleet-secrets/README.md`.
 
 ## Policy
-1. **Local-first** — env, then `box-secrets.json` (`card.*` preferred, legacy `secrets.*` ok).
-2. **On miss** — fetch Infisical (prod) and **write-through** to local `card.*`.
-3. **Stale local is OK** — do not Infisical-first on every call.
-4. **`--refresh` / `refresh=True` only when the user (or Lumino) says a secret changed** — or after a confirmed rotation.
-5. **Never print secret values.** Presence checks print names + ok/source only.
-6. **`INFISICAL_CLIENT_SECRET` is local bootstrap only** — never pulled from Infisical.
+1. **Local only** — env, then `box-secrets.json` (`card.*` preferred, `secrets.*` also checked; Mem0 reads `secrets.*`).
+2. **Infisical is retired** — do not fetch, write-through, or `--refresh` from Infisical.
+3. **On miss or rotation** — restore with a masked secret-request (never paste in chat), then write into `card.*` and `secrets.*`, merging with any keys still in env so a platform write does not drop earlier secrets.
+4. **Never print secret values.** Presence checks print names + ok/source only.
 
 ## Happy path (code)
 ```python
 import importlib.util
 spec = importlib.util.spec_from_file_location("fs", "/home/box/agent-data/fleet-secrets/load.py")
 mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-tok = mod.get_secret("SLACK_BOT_TOKEN", required=True)  # local-first
+tok = mod.get_secret("SLACK_BOT_TOKEN", required=True)
 ```
 
 ## CLI
 ```bash
 # presence / which layer (no values)
-python3 /home/box/agent-data/fleet-secrets/load.py --source SLACK_BOT_TOKEN XFLUX_API_KEY
-
-# after a rotation only
-python3 /home/box/agent-data/fleet-secrets/load.py --refresh SLACK_BOT_TOKEN
+python3 /home/box/agent-data/fleet-secrets/load.py --source SLACK_BOT_TOKEN XFLUX_API_KEY MEM0_API_KEY CLOUDFLARE_API_KEY
 ```
 
-## After a box wipe
-1. Ensure `INFISICAL_CLIENT_SECRET` is restored locally (secret-request / Lumino) — never paste in chat.
-2. Run presence check for expected keys (names only).
-3. On miss, normal `get_secret` write-throughs from Infisical; do not invent alternate stores.
+`--refresh` is deprecated and only re-checks the local store.
+
+## After a box wipe or an unreadable store
+1. Restore each needed key with a masked secret-request — never paste in chat.
+2. Write them into `card.*` and `secrets.*`, merging with any keys still in env.
+3. If `box-secrets.json` is owned by `sand-host` and unreadable to `box`, `sudo chown box:box` and `chmod 600` it.
+4. Run a presence check (names only).
+
+Expected keys: `SLACK_BOT_TOKEN`, `XFLUX_API_KEY`, `MEM0_API_KEY`, `CLOUDFLARE_API_KEY`.
 
 ## Anti-jobs
-- Do not re-debate Infisical-first vs local-first — this skill is the answer.
+- Do not call Infisical or restore `INFISICAL_CLIENT_SECRET` as a required bootstrap.
 - Do not ask the user to paste tokens into chat; use secret-request / existing store.
 - Do not dump `box-secrets.json` contents into transcripts.
