@@ -30,7 +30,11 @@ echo "==> fleet-x tests"
 echo "==> repo unit tests (plumb, herald, ledger, inquest, artifacts, json-to-schema)"
 python3 -m unittest discover -s .scripts/tests -v
 
-echo "==> smoke-client Go tests"
+echo "==> smoke-client Go tests & static clean check"
 (cd smoke-client/assets/smoke && go test -v ./...)
+node bailiff/scripts/go/check_errors.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
+node bailiff/scripts/go/check_defer.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
+node bailiff/scripts/go/check_context.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
+node bailiff/scripts/go/check_logging.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
 
 echo "ALL CHECKS PASSED"

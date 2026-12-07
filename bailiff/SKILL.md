@@ -20,7 +20,7 @@ Verifies implementation against spec. Adversarial stance: enforce what the spec 
 2. **Phase 1 — Expectation Checklist (Spec-First, Code-Second)**
    - Read PRD, plan, and build report ONLY — do NOT read implementation bodies yet.
    - Extract concrete, testable expectations (happy path, error/edge cases, state/side effects, Trade-offs, Not Doing) with PRD `§id` citations.
-   - Check `references/perf-pitfalls.md` trigger map and add relevant hot-path pitfalls as expectations (`### F<n>: perf-pitfall #<N> — <short title>`).
+   - If the spec involves DB/Mongo/Kafka/Spark/Rainbow or hot-path retry/concurrency budgets, read `references/perf-pitfalls.md` and add matching pitfalls (`### F<n>: perf-pitfall #<N> — <short title>`).
    - Interactive mode: confirm checklist with user before proceeding.
 
 3. **Phase 1.5 — Static Checks**

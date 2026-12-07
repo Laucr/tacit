@@ -177,6 +177,27 @@ def check_markdown_links() -> list[str]:
     return errs
 
 
+def check_dead_skill_references() -> list[str]:
+    """Catch dead `references/<file>.md` pointers inside SKILL.md and skill scripts."""
+    errs: list[str] = []
+    ref_re = re.compile(r"(?:([a-z0-9_-]+)/|\.\./)?references/([A-Za-z0-9_.-]+\.md)")
+    for skill_md in sorted(REPO_ROOT.glob("*/SKILL.md")):
+        skill_dir = skill_md.parent
+        candidates = [skill_md]
+        scripts_dir = skill_dir / "scripts"
+        if scripts_dir.is_dir():
+            candidates.extend(p for p in scripts_dir.rglob("*") if p.is_file() and p.suffix in (".py", ".js", ".sh"))
+        for fp in candidates:
+            txt = fp.read_text(encoding="utf-8", errors="replace")
+            for m in ref_re.finditer(txt):
+                other_skill, fname = m.group(1), m.group(2)
+                base_dir = (REPO_ROOT / other_skill) if other_skill else skill_dir
+                target = base_dir / "references" / fname
+                if not target.is_file():
+                    errs.append(f"{fp.relative_to(REPO_ROOT)}: dead reference `{m.group(0)}`")
+    return errs
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Lint tacit repository invariants")
     ap.add_argument("--strict-docs", action="store_true", help="Also enforce agent wrapper, policy parity, and link checks")
@@ -191,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         errs.extend(check_agent_wrappers())
         errs.extend(check_policy_parity())
         errs.extend(check_markdown_links())
+        errs.extend(check_dead_skill_references())
 
     if errs:
         for e in errs:

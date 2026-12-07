@@ -36,6 +36,9 @@ func Setup(ctx context.Context, configPath string) error {
 // Return (output, nil) on success, (nil, &ErrSkip{Reason: "..."}) for a late skip, or (nil, err) on failure.
 func Run(ctx context.Context, in any) (any, error) {
 	_ = ctx
-	_ = in.(*Input)
+	input, ok := in.(*Input)
+	if !ok || input == nil {
+		return nil, errors.New("unexpected nil or invalid input type")
+	}
 	return nil, errors.New("Run not implemented")
 }

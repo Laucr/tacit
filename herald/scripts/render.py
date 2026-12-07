@@ -37,9 +37,6 @@ Mermaid modes (config key `mermaid`, CLI flag `--mermaid`):
 
 Rendered SVGs are cached under <workspace_output>/.mermaid-cache/ and mirrored
 to the workspace folder as `diagram-<sha256[:12]>.svg` siblings of each HTML.
-
-The schema and per-kind treatments are documented in ../references/schema.md.
-The design choices (token mirroring, font fallbacks) are in ../references/design.md.
 """
 
 from __future__ import annotations

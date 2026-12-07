@@ -132,7 +132,10 @@ func Setup(ctx context.Context, configPath string) error {
 var defaultAcceptStatuses = []int{200, 201, 202, 204}
 
 func Run(ctx context.Context, in any) (any, error) {
-	input := in.(*Input)
+	input, ok := in.(*Input)
+	if !ok || input == nil {
+		return nil, errors.New("unexpected nil or invalid input type")
+	}
 	req, err := buildRequest(ctx, input)
 	if err != nil {
 		return nil, err

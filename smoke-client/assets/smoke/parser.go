@@ -226,13 +226,13 @@ func runDry(ctx context.Context, inputPath, outDir string, limit int) error {
 		switch {
 		case r.Row != nil:
 			nOK++
-			_ = writeJSONL(parsedF, parsedRow{Line: r.Row.lineNum, Mode: r.Row.mode, Input: r.Row.input})
+			logWriteJSONL(parsedF, parsedRow{Line: r.Row.lineNum, Mode: r.Row.mode, Input: r.Row.input})
 		case r.Skipped != nil:
 			nSkip++
-			_ = writeJSONL(skippedF, r.Skipped)
+			logWriteJSONL(skippedF, r.Skipped)
 		case r.Failure != nil:
 			nFail++
-			_ = writeJSONL(failuresF, r.Failure)
+			logWriteJSONL(failuresF, r.Failure)
 		}
 		return true
 	})
@@ -253,4 +253,10 @@ func writeJSONL(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)
+}
+
+func logWriteJSONL(w io.Writer, v any) {
+	if err := writeJSONL(w, v); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: write jsonl: %v\n", binaryName, err)
+	}
 }

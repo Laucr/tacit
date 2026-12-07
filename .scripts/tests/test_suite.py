@@ -111,6 +111,20 @@ class HeraldTests(unittest.TestCase):
                 self.assertNotIn("fonts.googleapis.com", html)
                 self.assertIsNone(emoji_re.search(html), f"emoji found in rendered {fname}")
 
+    def test_find_reports_discovers_all_four_kinds(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".claude/reports").mkdir(parents=True)
+            (root / ".claude/analyses").mkdir(parents=True)
+            (root / ".claude/memory/history/drift").mkdir(parents=True)
+            (root / ".claude/reports/a-bailiff.md").write_text("# Bailiff\n")
+            (root / ".claude/reports/a-build.md").write_text("# Build\n")
+            (root / ".claude/analyses/20260701_module_x.md").write_text("# Analysis\n")
+            (root / ".claude/memory/history/drift/main-abc1234-20260701T1200.md").write_text("# Drift\n")
+            found = self.render.find_reports(root / ".claude")
+            kinds = {self.render.detect_kind(p) for p in found}
+            self.assertEqual(kinds, {"bailiff", "build", "analysis", "drift"})
+
 
 class LedgerTests(unittest.TestCase):
     @classmethod
@@ -156,7 +170,7 @@ class ValidateArtifactsTests(unittest.TestCase):
     def setUpClass(cls):
         cls.va = load_module("validate_artifacts", ".scripts/validate_artifacts.py")
 
-    def test_bailiff_pass_blocked_by_error_static(self):
+    def test_bailiff_pass_blocked_by_error_static_and_missing_sections(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "bad-bailiff.md"
             p.write_text(
@@ -164,6 +178,8 @@ class ValidateArtifactsTests(unittest.TestCase):
             )
             errs = self.va.validate_file(p)
             self.assertTrue(any("verdict is PASS" in e for e in errs))
+            self.assertTrue(any("missing required section `## Failures`" in e for e in errs))
+            self.assertTrue(any("missing required section `## Test Files`" in e for e in errs))
 
     def test_mermaid_quoting_lint(self):
         with tempfile.TemporaryDirectory() as td:

@@ -109,6 +109,10 @@ def validate_file(path: Path, mermaid_only: bool = False) -> list[str]:
             has_error_static = bool(re.search(r"\|\s*error\s*\|", body, re.IGNORECASE))
             if verdict == "PASS" and (has_fail_row or has_error_static):
                 errs.append(f"{path}: verdict is PASS despite FAIL expectation or error-severity static check")
+        required_sections = ("Summary", "Static Checks", "Expectation Results", "Failures", "Warnings", "Test Files")
+        for sec in required_sections:
+            if not re.search(rf"(?im)^##\s+{re.escape(sec)}\b", body):
+                errs.append(f"{path}: bailiff report missing required section `## {sec}`")
 
     return errs
 

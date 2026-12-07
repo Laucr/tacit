@@ -37,19 +37,19 @@ func runOnline(ctx context.Context, inputPath, outDir string, limit int) error {
 		switch {
 		case r.Failure != nil:
 			nFailDecode++
-			_ = writeJSONL(failuresF, r.Failure)
+			logWriteJSONL(failuresF, r.Failure)
 			logLine(r.Failure.Line, r.Failure.Mode, "FAIL", "decode: "+r.Failure.Error)
 			return true
 
 		case r.Skipped != nil:
 			nSkipDecode++
-			_ = writeJSONL(skippedF, r.Skipped)
+			logWriteJSONL(skippedF, r.Skipped)
 			logLine(r.Skipped.Line, r.Skipped.Mode, "SKIP", "decode: "+r.Skipped.SkipReason)
 			return true
 
 		case r.Row != nil:
 			acceptedTotal++
-			_ = writeJSONL(parsedF, parsedRow{
+			logWriteJSONL(parsedF, parsedRow{
 				Line:  r.Row.lineNum,
 				Mode:  r.Row.mode,
 				Input: r.Row.input,
@@ -61,7 +61,7 @@ func runOnline(ctx context.Context, inputPath, outDir string, limit int) error {
 			case runErr != nil:
 				if skip := asSkip(runErr); skip != nil {
 					nSkipRun++
-					_ = writeJSONL(skippedF, skippedRow{
+					logWriteJSONL(skippedF, skippedRow{
 						Line:       r.Row.lineNum,
 						Mode:       r.Row.mode,
 						Input:      r.Row.input,
@@ -72,7 +72,7 @@ func runOnline(ctx context.Context, inputPath, outDir string, limit int) error {
 					return true
 				}
 				nFailRun++
-				_ = writeJSONL(failuresF, failureRow{
+				logWriteJSONL(failuresF, failureRow{
 					Line:       r.Row.lineNum,
 					Mode:       r.Row.mode,
 					Input:      r.Row.input,
@@ -83,7 +83,7 @@ func runOnline(ctx context.Context, inputPath, outDir string, limit int) error {
 
 			default:
 				nOK++
-				_ = writeJSONL(resultsF, resultRow{
+				logWriteJSONL(resultsF, resultRow{
 					Line:   r.Row.lineNum,
 					Mode:   r.Row.mode,
 					Input:  r.Row.input,
