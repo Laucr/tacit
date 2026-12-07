@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 def _secret_from_store(name: str) -> str | None:
-    """Read a secret from box-secrets.json (v1 secrets.* or v2 card.*). Never log values."""
+    """Read a secret from box-secrets.json (card.* preferred, legacy secrets.* fallback). Never log values."""
     for p in (
         Path("/home/box/agent-data/box-secrets.json"),
         Path("/home/box/sand-data/box-secrets.json"),
@@ -26,20 +26,14 @@ def _secret_from_store(name: str) -> str | None:
             data = json.loads(p.read_text() or "{}")
         except Exception:
             continue
-        # v1: {"secrets": {"NAME": "..." or {"value": "..."}}}
-        secrets = data.get("secrets") or {}
-        val = secrets.get(name)
-        if isinstance(val, dict):
-            val = val.get("value") or val.get("secret")
-        if val:
-            return str(val).strip()
-        # v2: {"card": {"NAME": "..."}}
-        card = data.get("card") or {}
-        val = card.get(name)
-        if isinstance(val, dict):
-            val = val.get("value") or val.get("secret")
-        if val:
-            return str(val).strip()
+        # v2 preferred: {"card": {"NAME": "..."}}
+        for section in ("card", "secrets"):
+            bucket = data.get(section) or {}
+            val = bucket.get(name)
+            if isinstance(val, dict):
+                val = val.get("value") or val.get("secret")
+            if val:
+                return str(val).strip()
     return None
 
 
@@ -73,7 +67,7 @@ def load_key() -> str:
     key = _secret_from_store("XFLUX_API_KEY") if "_secret_from_store" in globals() else None
     if key:
         return key
-    raise SystemExit("XFLUX_API_KEY missing (Infisical / env / box secret store)")
+    raise SystemExit("XFLUX_API_KEY missing (env / box secret store)")
 
 
 def api_get(path: str, key: str, params: dict | None = None) -> dict:
@@ -145,7 +139,7 @@ def main() -> None:
     ap.add_argument(
         "--handles",
         default=",".join(DEFAULT_HANDLES),
-        help="Comma-separated usernames without @ (default: Cooper core five)",
+        help="Comma-separated usernames without @ (default: Cooper core watchlist)",
     )
     ap.add_argument("--limit", type=int, default=8, help="Posts per handle (default 8)")
     ap.add_argument(
@@ -176,26 +170,18 @@ def main() -> None:
             errors.append({"username": h, "error": str(e)})
 
     if args.since_hours is not None:
-        # best-effort; keep all if timestamps unparseable
         import datetime as dt
-        from email.utils import parsedate_to_datetime
+        import importlib.util
 
-        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=args.since_hours)
-        filtered = []
-        for p in all_posts:
-            raw = p.get("created_at") or ""
-            try:
-                ts = parsedate_to_datetime(raw) if raw else None
-                if ts is None:
-                    filtered.append(p)
-                    continue
-                if ts.tzinfo is None:
-                    ts = ts.replace(tzinfo=dt.timezone.utc)
-                if ts >= cutoff:
-                    filtered.append(p)
-            except Exception:
-                filtered.append(p)
-        all_posts = filtered
+        df_path = Path(__file__).resolve().with_name("digest_freshness.py")
+        spec = importlib.util.spec_from_file_location("digest_freshness", df_path)
+        if spec and spec.loader:
+            df_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(df_mod)
+            all_posts, _rejected = df_mod.filter_digest_posts(
+                all_posts,
+                window=dt.timedelta(hours=args.since_hours),
+            )
 
     result = {
         "ok": True,

@@ -114,7 +114,7 @@ SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > "$SANDBOX/out" 2>&1
 rc=$?
 assert_eq 0 "$rc" "install exits 0"
-n_links="$(find "$SANDBOX/.claude/skills" -maxdepth 1 -type l 2>/dev/null | wc -l)"
+n_links="$(find "$SANDBOX/.claude/skills" -maxdepth 1 -type l 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$CORE_N" "$n_links" "correct number of symlinked skills"
 [[ -f "$SANDBOX/.claude/CLAUDE.md" ]] && pass "CLAUDE.md written" || fail "CLAUDE.md missing"
 [[ -f "$SANDBOX/.claude/dev-routes.md" ]] && pass "dev-routes.md written" || fail "dev-routes.md missing"
@@ -137,7 +137,7 @@ announce "Scenario 3: --enable-group vec-memory"
 HOME="$SANDBOX1" bash "$INSTALL" --yes --enable-group vec-memory > "$SANDBOX1/enable.out" 2>&1
 rc=$?
 assert_eq 0 "$rc" "enable-group exits 0"
-n_honcho="$(find "$SANDBOX1/.claude/skills" -maxdepth 1 -type l -name 'honcho-*' 2>/dev/null | wc -l)"
+n_honcho="$(find "$SANDBOX1/.claude/skills" -maxdepth 1 -type l -name 'honcho-*' 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$HONCHO_N" "$n_honcho" "honcho symlinks present"
 
 # ---- Scenario 4: uninstall-vendor -----------------------------------------
@@ -226,7 +226,7 @@ assert_eq 0 "$rc" "install with --groups core,honcho exits 0"
 grep -qE '^\s*-\s+vec-memory\s*$' "$SANDBOX/.config/tacit-skills/installer.yaml" \
     && pass "config recorded as vec-memory" \
     || fail "config still records honcho"
-n_honcho="$(find "$SANDBOX/.claude/skills" -maxdepth 1 -type l -name 'honcho-*' 2>/dev/null | wc -l)"
+n_honcho="$(find "$SANDBOX/.claude/skills" -maxdepth 1 -type l -name 'honcho-*' 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$HONCHO_N" "$n_honcho" "honcho skills installed via legacy alias"
 grep -q 'variant: vec-memory' "$SANDBOX/.claude/CLAUDE.md" && pass "vec-memory variant picked" || fail "wrong variant"
 
@@ -252,7 +252,7 @@ announce "Scenario 16: --check ignores dev-build sha in symlink mode"
 SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > /dev/null 2>&1
 # Fake an older sha in the config; symlink mode should not report version drift.
-sed -i 's/^version: .*/version: v0.0.0-deadbee/' "$SANDBOX/.config/tacit-skills/installer.yaml"
+sed 's/^version: .*/version: v0.0.0-deadbee/' "$SANDBOX/.config/tacit-skills/installer.yaml" > "$SANDBOX/.config/tacit-skills/installer.yaml.tmp" && mv "$SANDBOX/.config/tacit-skills/installer.yaml.tmp" "$SANDBOX/.config/tacit-skills/installer.yaml"
 HOME="$SANDBOX" bash "$INSTALL" --check > "$SANDBOX/check3.out" 2>&1
 rc=$?
 assert_eq 0 "$rc" "--check ignores dev-build sha (symlink)"
@@ -264,7 +264,7 @@ SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > "$SANDBOX/out" 2>&1
 rc=$?
 assert_eq 0 "$rc" "install exits 0"
-n_agents="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l)"
+n_agents="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$CORE_AGENTS_N" "$n_agents" "core agent wrappers written"
 # every one carries the tacit marker
 n_marked=0
@@ -301,7 +301,7 @@ SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > /dev/null 2>&1
 n_honcho_agents=0
 if [[ -d "$SANDBOX/.claude/agents" ]]; then
-    n_honcho_agents="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name 'honcho-*.md' | wc -l)"
+    n_honcho_agents="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name 'honcho-*.md' | wc -l | tr -d ' ')"
 fi
 assert_eq 0 "$n_honcho_agents" "no honcho-* agents in core-only"
 
@@ -310,7 +310,7 @@ announce "Scenario 21: --enable-group vec-memory pulls honcho agents (if any)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --enable-group vec-memory > /dev/null 2>&1
 n_honcho_agents2=0
 if [[ -d "$SANDBOX/.claude/agents" ]]; then
-    n_honcho_agents2="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name 'honcho-*.md' | wc -l)"
+    n_honcho_agents2="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name 'honcho-*.md' | wc -l | tr -d ' ')"
 fi
 assert_eq "$HONCHO_AGENTS_N" "$n_honcho_agents2" "honcho agents present after enable"
 
@@ -346,7 +346,7 @@ HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core \
     --agents-dir "claude=$CUSTOM_AGENTS" > "$SANDBOX/out" 2>&1
 rc=$?
 assert_eq 0 "$rc" "install exits 0 with custom agents_dir"
-n_custom="$(find "$CUSTOM_AGENTS" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l)"
+n_custom="$(find "$CUSTOM_AGENTS" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$CORE_AGENTS_N" "$n_custom" "agents written to custom dir"
 [[ ! -e "$SANDBOX/.claude/agents" ]] && pass "no agents at default path" || fail "agents also at default path"
 # Config should record the custom path so reruns hit it.
@@ -357,7 +357,7 @@ grep -q "agents_dir: $CUSTOM_AGENTS" "$SANDBOX/.config/tacit-skills/installer.ya
 HOME="$SANDBOX" bash "$INSTALL" --yes > "$SANDBOX/out2" 2>&1
 rc=$?
 assert_eq 0 "$rc" "rerun exits 0"
-n_after="$(find "$CUSTOM_AGENTS" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l)"
+n_after="$(find "$CUSTOM_AGENTS" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$CORE_AGENTS_N" "$n_after" "rerun leaves same agent count"
 
 # ---- summary --------------------------------------------------------------

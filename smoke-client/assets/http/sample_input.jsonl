@@ -1,0 +1,6 @@
+{"method":"GET","path":"/health"}
+{"method":"POST","path":"/api/v1/echo","body":{"greeting":"hello"},"headers":{"X-Trace-Id":"smoke-1"}}
+{"path":"/api/v1/echo","body":{"greeting":"defaults to -method flag"}}
+{"path":"/api/v1/lookup","query":{"id":"missing"},"skip_statuses":[404]}
+["GET","/version"]
+["POST","/api/v1/echo",{"greeting":"terse Mode B"}]

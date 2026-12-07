@@ -42,6 +42,7 @@ function looksPlaceholder(val) {
   if (/^\$\{?[\w.:-]+\}?$/.test(v)) return true;
   if (/^(?:process\.env|os\.Getenv|os\.environ|ENV\[)/.test(v)) return true;
   if (/^<.*>$/.test(v)) return true;
+  if (/^[A-Z][A-Z0-9_]{2,}_(?:KEY|TOKEN|SECRET|PASSWORD|PWD|PASS|URL|DSN)$/.test(v)) return true;
   if (/^x+$/i.test(v) || /^\*+$/.test(v) || /^\.+$/.test(v)) return true;
   return false;
 }

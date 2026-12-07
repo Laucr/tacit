@@ -16,7 +16,12 @@ function isGenerated(lines) {
   return false;
 }
 
+function isSkippedPath(filePath) {
+  return /(^|[\\/])vendor([\\/]|$)/.test(filePath);
+}
+
 function check(filePath) {
+  if (isSkippedPath(filePath)) return [];
   const content = fs.readFileSync(filePath, "utf8");
   const lines = content.split("\n");
   if (isGenerated(lines)) return [];

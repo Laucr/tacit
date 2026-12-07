@@ -42,6 +42,12 @@ DEFAULT_CONFIG = """\
 # Tilde and $HOME are expanded. Defaults to ~/www/html so a local
 # `python -m http.server` from that dir serves every report.
 output_dir: ~/www/html
+
+# emit_index: whether bundle mode also emits an all-in-one index.html (default false).
+emit_index: false
+
+# mermaid: how ```mermaid blocks are rendered ("auto" | "mmdc" | "kroki" | "none").
+mermaid: auto
 """
 
 
