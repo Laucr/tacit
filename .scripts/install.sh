@@ -1396,7 +1396,7 @@ do_install() {
     if [[ "$prior_groups" == *"vec-memory"* || "$prior_groups" == *"honcho"* ]]; then had_vec_before=1; fi
     for g in "${CFG_GROUPS[@]}"; do [[ "$g" == "vec-memory" ]] && has_vec_now=1; done
     if (( has_vec_now && ! had_vec_before )); then
-        info "vec-memory enabled — set up the memory server via the 'honcho' skill ('/honcho setup')."
+        info "vec-memory enabled — set up the memory server via the 'honcho' skill ('honcho setup')."
     fi
 }
 

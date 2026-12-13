@@ -231,14 +231,45 @@ class HonchoTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"HONCHO_HOME": str(explicit)}):
                 self.assertEqual(Path(self.honcho._honcho_dir()), explicit)
 
+            # Agent-neutral .honcho beats harness-specific dirs and docker-compose.yml
             proj = root / "proj"
+            (proj / ".honcho").mkdir(parents=True)
             (proj / ".claude" / "honcho").mkdir(parents=True)
             (proj / "docker-compose.yml").write_text("services: {}\n")
             sub = proj / "nested" / "dir"
             sub.mkdir(parents=True)
             with mock.patch.dict(os.environ, {"HONCHO_HOME": ""}):
                 with mock.patch("os.getcwd", return_value=str(sub)):
-                    self.assertEqual(Path(self.honcho._honcho_dir()), proj / ".claude" / "honcho")
+                    self.assertEqual(Path(self.honcho._honcho_dir()), proj / ".honcho")
+
+            # Harness-specific dirs (.codex/honcho, .grok/honcho, .agy/honcho, etc.) work too
+            for rel in (".codex/honcho", ".grok/honcho", ".agy/honcho", ".claude/honcho"):
+                p2 = root / f"proj_{rel.replace('/', '_')}"
+                target = p2 / rel
+                target.mkdir(parents=True)
+                with mock.patch.dict(os.environ, {"HONCHO_HOME": ""}):
+                    with mock.patch("os.getcwd", return_value=str(p2)):
+                        self.assertEqual(Path(self.honcho._honcho_dir()), target)
+
+    def test_agent_agnostic_defaults_and_memboard_parity(self):
+        env_clean = {
+            k: v for k, v in os.environ.items()
+            if k not in ("HONCHO_WORKSPACE", "HONCHO_OBSERVER", "HONCHO_OBSERVED")
+        }
+        with mock.patch.dict(os.environ, env_clean, clear=True):
+            self.assertEqual(self.honcho._workspace(), "default")
+            self.assertEqual(self.honcho._observer(), "agent")
+            self.assertEqual(self.honcho._observed(), "user")
+
+        skill_md = (REPO_ROOT / "honcho/SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn("claude-code", skill_md.lower())
+        self.assertNotIn("allowed-tools:", skill_md)
+
+        memboard_api = (REPO_ROOT / ".pkg/memboard/src/api.ts").read_text(encoding="utf-8")
+        self.assertIn("|| 'default'", memboard_api)
+        self.assertIn("|| 'agent'", memboard_api)
+        memboard_list = (REPO_ROOT / ".pkg/memboard/src/components/MemoryList.tsx").read_text(encoding="utf-8")
+        self.assertNotIn("Claude Code", memboard_list)
 
     def test_routing_recall_remember_and_manage_alias(self):
         with tempfile.TemporaryDirectory() as td:

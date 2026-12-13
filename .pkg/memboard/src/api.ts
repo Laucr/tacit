@@ -8,8 +8,8 @@ import type {
 /* ── Config ─────────────────────────────────────────────── */
 
 const BASE = import.meta.env.VITE_HONCHO_BASE_URL || `${import.meta.env.BASE_URL}api`;
-const WORKSPACE = import.meta.env.VITE_HONCHO_WORKSPACE || 'codex';
-const OBSERVER = import.meta.env.VITE_HONCHO_OBSERVER || 'codex';
+const WORKSPACE = import.meta.env.VITE_HONCHO_WORKSPACE || 'default';
+const OBSERVER = import.meta.env.VITE_HONCHO_OBSERVER || 'agent';
 const OBSERVED = import.meta.env.VITE_HONCHO_OBSERVED || 'user';
 
 /* ── Fetch wrapper ──────────────────────────────────────── */

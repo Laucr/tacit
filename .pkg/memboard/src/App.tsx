@@ -195,7 +195,7 @@ export function App() {
 
       {healthy === false && (
         <div className="connection-banner">
-          Honcho is not reachable. Run <code>/honcho setup</code> to start
+          Honcho is not reachable. Run <code>honcho setup</code> to start
           the sidecar.
         </div>
       )}

@@ -56,7 +56,7 @@ export function MemoryList({
             <>
               <span className={styles.emptyPrimary}>No memories yet</span>
               <span className={styles.emptyHint}>
-                Use <code>/honcho remember</code> in Claude Code to start saving memories.
+                Use the <code>honcho</code> skill (<code>remember</code>) in your coding agent to start saving memories.
               </span>
             </>
           )}

@@ -94,7 +94,7 @@ For long-term memory (routed inside `honcho`):
 3. honcho recall          → Retrieve stored knowledge
 ```
 
-The `honcho` skill resolves its home from `HONCHO_HOME` first, then the current project (nearest `.claude/honcho/` or Compose root), and finally Honcho's global `~/.honcho/` convention. This makes one installation useful both for globally shared preferences and for isolated project sessions.
+The `honcho` skill resolves its home from `HONCHO_HOME` first, then the current project (nearest `.honcho/`, agent-local `.<agent>/honcho/`, or Compose root), and finally Honcho's global `~/.honcho/` convention. Default peer/workspace IDs (`HONCHO_WORKSPACE=default`, `HONCHO_OBSERVER=agent`, `HONCHO_OBSERVED=user`) are agent-agnostic so Claude Code, Codex, Grok Build, Antigravity, and Memboard share one memory store out of the box (override via `.env` or environment variables).
 
 ## Companion bundles (`.pkg`)
 

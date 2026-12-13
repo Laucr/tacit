@@ -34,18 +34,35 @@ import urllib.error
 import urllib.request
 
 _GLOBAL_DEFAULT = os.path.join(os.path.expanduser("~"), ".honcho")
+_PROJECT_HONCHO_DIRS = (
+    ".honcho",
+    os.path.join(".agents", "honcho"),
+    os.path.join(".claude", "honcho"),
+    os.path.join(".codex", "honcho"),
+    os.path.join(".grok", "honcho"),
+    os.path.join(".agy", "honcho"),
+    os.path.join(".antigravity", "honcho"),
+)
+
+DEFAULT_BASE_URL = "http://localhost:8787"
+DEFAULT_WORKSPACE = "default"
+DEFAULT_OBSERVER = "agent"
+DEFAULT_OBSERVED = "user"
 
 
 def _honcho_dir() -> str:
-    """Resolve config from HONCHO_HOME, nearest .claude/honcho or Compose root, then ~/.honcho."""
+    """Resolve config from HONCHO_HOME, nearest project honcho/Compose dir, then ~/.honcho."""
     explicit = os.environ.get("HONCHO_HOME", "")
     if explicit:
         return os.path.abspath(os.path.expanduser(explicit))
+    home_dir = os.path.abspath(os.path.expanduser("~"))
     current = os.path.abspath(os.getcwd())
     for _ in range(10):
-        candidate = os.path.join(current, ".claude", "honcho")
-        if os.path.isdir(candidate):
-            return candidate
+        if current != home_dir:
+            for rel in _PROJECT_HONCHO_DIRS:
+                candidate = os.path.join(current, rel)
+                if os.path.isdir(candidate):
+                    return candidate
         if os.path.isfile(os.path.join(current, "docker-compose.yml")):
             return current
         parent = os.path.dirname(current)
@@ -72,10 +89,21 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
-HONCHO_BASE = os.environ.get("HONCHO_BASE_URL", "http://localhost:8787")
-WORKSPACE = os.environ.get("HONCHO_WORKSPACE", "claude-code")
-OBSERVER = os.environ.get("HONCHO_OBSERVER", "claude-code")
-OBSERVED = os.environ.get("HONCHO_OBSERVED", "user")
+
+def _base_url() -> str:
+    return os.environ.get("HONCHO_BASE_URL", DEFAULT_BASE_URL)
+
+
+def _workspace() -> str:
+    return os.environ.get("HONCHO_WORKSPACE", DEFAULT_WORKSPACE)
+
+
+def _observer() -> str:
+    return os.environ.get("HONCHO_OBSERVER", DEFAULT_OBSERVER)
+
+
+def _observed() -> str:
+    return os.environ.get("HONCHO_OBSERVED", DEFAULT_OBSERVED)
 
 
 def _session_file() -> str:
@@ -96,7 +124,7 @@ def get_active_session() -> str:
 
 def _api(method: str, path: str, body: dict | None = None) -> dict | list:
     """Make an HTTP request to the Honcho API."""
-    url = f"{HONCHO_BASE}{path}"
+    url = f"{_base_url()}{path}"
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
         url,
@@ -127,7 +155,7 @@ def _handle_api_error(err: RuntimeError) -> None:
     msg = str(err)
     print(msg, file=sys.stderr)
     if msg.startswith("Connection error:"):
-        print("Is Honcho running? Try: /honcho setup", file=sys.stderr)
+        print("Is Honcho running? Try: honcho setup", file=sys.stderr)
     sys.exit(1)
 
 
@@ -138,7 +166,7 @@ def _list_all_sessions() -> list[dict]:
     while True:
         result = _api(
             "POST",
-            f"/v3/workspaces/{WORKSPACE}/sessions/list?size=100&page={page}",
+            f"/v3/workspaces/{_workspace()}/sessions/list?size=100&page={page}",
             {},
         )
         batch = result.get("items", []) if isinstance(result, dict) else []
@@ -175,12 +203,12 @@ def semantic_search(query: str, session: str, top_k: int = 20) -> list:
         "query": query,
         "top_k": top_k,
         "filters": {
-            "observer": OBSERVER,
-            "observed": OBSERVED,
+            "observer": _observer(),
+            "observed": _observed(),
             "session_id": session,
         },
     }
-    result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/query", body)
+    result = _api("POST", f"/v3/workspaces/{_workspace()}/conclusions/query", body)
     return result if isinstance(result, list) else []
 
 
@@ -188,12 +216,12 @@ def list_recent(session: str, size: int = 30) -> list:
     """List recent conclusions (fallback when semantic search returns empty)."""
     body: dict = {
         "filters": {
-            "observer_id": OBSERVER,
-            "observed_id": OBSERVED,
+            "observer_id": _observer(),
+            "observed_id": _observed(),
             "session_id": session,
         },
     }
-    result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/list?size={size}", body)
+    result = _api("POST", f"/v3/workspaces/{_workspace()}/conclusions/list?size={size}", body)
     if isinstance(result, dict) and "items" in result:
         return result["items"]
     return result if isinstance(result, list) else []
@@ -263,17 +291,17 @@ def cmd_remember(args: list[str]) -> None:
             sys.exit(1)
         conclusions.append({
             "content": obs.strip(),
-            "observer_id": OBSERVER,
-            "observed_id": OBSERVED,
+            "observer_id": _observer(),
+            "observed_id": _observed(),
             "session_id": session,
         })
 
     # Ensure the session exists (idempotent create)
     with contextlib.suppress(RuntimeError):
-        _api("POST", f"/v3/workspaces/{WORKSPACE}/sessions", {"name": session})
+        _api("POST", f"/v3/workspaces/{_workspace()}/sessions", {"name": session})
 
     try:
-        result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions", {
+        result = _api("POST", f"/v3/workspaces/{_workspace()}/conclusions", {
             "conclusions": conclusions,
         })
     except RuntimeError as e:
@@ -473,28 +501,32 @@ def cmd_setup(args: list[str]) -> None:
         )
         sys.exit(1)
 
-    print(f"Ensuring workspace '{WORKSPACE}'...")
+    workspace = _workspace()
+    observer = _observer()
+    observed = _observed()
+
+    print(f"Ensuring workspace '{workspace}'...")
     try:
-        _api("POST", "/v3/workspaces", {"name": WORKSPACE})
+        _api("POST", "/v3/workspaces", {"name": workspace})
     except RuntimeError as e:
         if "409" not in str(e) and "200" not in str(e):
             print(f"Warning: workspace creation: {e}", file=sys.stderr)
 
-    print(f"Ensuring peers '{OBSERVER}' and '{OBSERVED}'...")
+    print(f"Ensuring peers '{observer}' and '{observed}'...")
     try:
-        _api("POST", f"/v3/workspaces/{WORKSPACE}/peers", {"name": OBSERVED})
+        _api("POST", f"/v3/workspaces/{workspace}/peers", {"name": observed})
     except RuntimeError as e:
         if "409" not in str(e) and "200" not in str(e):
-            print(f"Warning: peer creation ({OBSERVED}): {e}", file=sys.stderr)
+            print(f"Warning: peer creation ({observed}): {e}", file=sys.stderr)
 
     try:
-        _api("POST", f"/v3/workspaces/{WORKSPACE}/peers", {
-            "name": OBSERVER,
+        _api("POST", f"/v3/workspaces/{workspace}/peers", {
+            "name": observer,
             "configuration": {"observe_me": False},
         })
     except RuntimeError as e:
         if "409" not in str(e) and "200" not in str(e):
-            print(f"Warning: peer creation ({OBSERVER}): {e}", file=sys.stderr)
+            print(f"Warning: peer creation ({observer}): {e}", file=sys.stderr)
 
     sf = _session_file()
     if not os.path.isfile(sf):
@@ -505,15 +537,15 @@ def cmd_setup(args: list[str]) -> None:
 
     print("Ensuring default 'global' session...")
     try:
-        _api("POST", f"/v3/workspaces/{WORKSPACE}/sessions", {"name": "global"})
+        _api("POST", f"/v3/workspaces/{workspace}/sessions", {"name": "global"})
     except RuntimeError as e:
         if "409" not in str(e) and "200" not in str(e):
             print(f"Warning: session creation (global): {e}", file=sys.stderr)
 
     print("\nSetup complete. Memory is ready.")
-    print("  - /honcho remember                  to save facts")
-    print("  - /honcho recall                    to query memories")
-    print("  - /honcho session map <name>        to scope to a project")
+    print("  - honcho remember                  to save facts")
+    print("  - honcho recall                    to query memories")
+    print("  - honcho session map <name>        to scope to a project")
 
 
 # ── status ────────────────────────────────────────────────────────────────
@@ -525,13 +557,13 @@ def cmd_status(args: list[str]) -> None:
         print("Honcho API: HEALTHY")
     else:
         print("Honcho API: NOT REACHABLE")
-        print("Run /honcho setup to start the sidecar.")
+        print("Run 'honcho setup' to start the sidecar.")
         return
 
     print(f"Active session: {get_active_session()}")
 
     try:
-        result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/list?size=1", {})
+        result = _api("POST", f"/v3/workspaces/{_workspace()}/conclusions/list?size=1", {})
         total = result.get("total", 0) if isinstance(result, dict) else "?"
         print(f"Total observations: {total}")
     except RuntimeError:
@@ -559,7 +591,7 @@ def cmd_session(args: list[str]) -> None:
         with open(sf, "w") as f:
             json.dump({"session": name}, f, indent=2)
         print(f"Active session set to: {name}")
-        print("Subsequent /honcho remember and /honcho recall will use this session.")
+        print("Subsequent 'honcho remember' and 'honcho recall' calls will use this session.")
 
     elif sub == "list":
         try:
@@ -614,12 +646,16 @@ def cmd_forget(args: list[str]) -> None:
         print("Usage: forget <id> | forget --query <q> | forget --session <name>", file=sys.stderr)
         sys.exit(1)
 
+    workspace = _workspace()
+    observer = _observer()
+    observed = _observed()
+
     if args[0] == "--query" and len(args) > 1:
         query = " ".join(args[1:])
-        results = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/query", {
+        results = _api("POST", f"/v3/workspaces/{workspace}/conclusions/query", {
             "query": query,
             "top_k": 10,
-            "filters": {"observer": OBSERVER, "observed": OBSERVED},
+            "filters": {"observer": observer, "observed": observed},
         })
         if not results:
             print("No matching observations found.")
@@ -635,11 +671,11 @@ def cmd_forget(args: list[str]) -> None:
         while True:
             results = _api(
                 "POST",
-                f"/v3/workspaces/{WORKSPACE}/conclusions/list?size=100&page=1",
+                f"/v3/workspaces/{workspace}/conclusions/list?size=100&page=1",
                 {
                     "filters": {
-                        "observer_id": OBSERVER,
-                        "observed_id": OBSERVED,
+                        "observer_id": observer,
+                        "observed_id": observed,
                         "session_id": session_name,
                     },
                 },
@@ -652,7 +688,7 @@ def cmd_forget(args: list[str]) -> None:
                 cid = c.get("id")
                 if cid:
                     try:
-                        _api("DELETE", f"/v3/workspaces/{WORKSPACE}/conclusions/{cid}")
+                        _api("DELETE", f"/v3/workspaces/{workspace}/conclusions/{cid}")
                         count += 1
                         deleted_this_page += 1
                     except RuntimeError as e:
@@ -667,7 +703,7 @@ def cmd_forget(args: list[str]) -> None:
     else:
         cid = args[0]
         try:
-            _api("DELETE", f"/v3/workspaces/{WORKSPACE}/conclusions/{cid}")
+            _api("DELETE", f"/v3/workspaces/{workspace}/conclusions/{cid}")
             print(f"Deleted observation {cid}.")
         except RuntimeError as e:
             print(f"Error deleting {cid}: {e}", file=sys.stderr)
@@ -680,14 +716,15 @@ def cmd_forget(args: list[str]) -> None:
 def cmd_config(args: list[str]) -> None:
     """Show or update connection config."""
     if not args or args[0] == "show":
-        print(f"Honcho API URL:  {HONCHO_BASE}")
-        print(f"Workspace:       {WORKSPACE}")
-        print(f"Observer peer:   {OBSERVER}")
-        print(f"Observed peer:   {OBSERVED}")
+        print(f"Honcho API URL:  {_base_url()}")
+        print(f"Workspace:       {_workspace()}")
+        print(f"Observer peer:   {_observer()}")
+        print(f"Observed peer:   {_observed()}")
+        print(f"Honcho dir:      {_honcho_dir()}")
         print(f"Docker Compose:  {os.path.join(_honcho_dir(), 'docker-compose.yml')}")
         print(f"Active session:  {get_active_session()}")
     else:
-        print("Config modification is done via .env file in .claude/honcho/ (or ~/.honcho/)")
+        print("Config modification is done via the .env file in your Honcho directory (or environment variables).")
         print(f"Edit: {os.path.join(_honcho_dir(), '.env')}")
 
 
@@ -745,6 +782,7 @@ def _print_usage() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _load_dotenv()
     args = sys.argv[1:] if argv is None else argv
     if not args or args[0] in ("-h", "--help"):
         _print_usage()

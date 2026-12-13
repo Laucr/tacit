@@ -98,7 +98,7 @@ Blueprint、builder 和 bailiff 通过**上下文账本**自动交换信息：bl
 3. honcho recall          → 取回已保存知识
 ```
 
-`honcho` 技能会首先从 `HONCHO_HOME` 解析其主目录，其次使用当前项目（最近的 `.claude/honcho/` 或 Compose 根目录），最后回退到 Honcho 全局约定 `~/.honcho/`。因此，同一套安装既能保存跨项目共享的偏好，也能维护彼此隔离的项目会话。
+`honcho` 技能会首先从 `HONCHO_HOME` 解析其主目录，其次使用当前项目（最近的 `.honcho/`、各 Agent 目录 `.<agent>/honcho/` 或 Compose 根目录），最后回退到 Honcho 全局约定 `~/.honcho/`。默认的工作区与角色 ID（`HONCHO_WORKSPACE=default`、`HONCHO_OBSERVER=agent`、`HONCHO_OBSERVED=user`）与具体 Agent 解耦，使 Claude Code、Codex、Grok Build、Antigravity 与 Memboard 开箱即可共享同一份记忆存储（也可通过 `.env` 或环境变量按需覆盖）。
 
 ## 配套应用包（`.pkg`）
 

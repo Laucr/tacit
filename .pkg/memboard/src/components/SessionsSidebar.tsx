@@ -73,7 +73,7 @@ export function SessionsSidebar({
         </ul>
         {sessions.length === 0 && (
           <p className={styles.empty}>
-            No sessions yet. Use <code>/honcho setup</code> to get started.
+            No sessions yet. Run <code>honcho setup</code> to get started.
           </p>
         )}
       </Card>
