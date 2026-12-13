@@ -1,7 +1,0 @@
-bin/
-logs/
-log/
-*.parsed.jsonl
-*.results.jsonl
-*.skipped.jsonl
-*.failures.jsonl

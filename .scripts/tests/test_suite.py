@@ -5,13 +5,17 @@ Run: python3 -m unittest discover -s .scripts/tests -v
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -189,7 +193,7 @@ class ValidateArtifactsTests(unittest.TestCase):
             self.assertTrue(any("not double-quoted" in e for e in errs))
 
 
-class JsonToSchemaAndFleetTests(unittest.TestCase):
+class JsonToSchemaTests(unittest.TestCase):
     def test_generate_and_validate_schema_roundtrip(self):
         with tempfile.TemporaryDirectory() as td:
             sample = Path(td) / "order_payload.json"
@@ -214,10 +218,80 @@ class JsonToSchemaAndFleetTests(unittest.TestCase):
             )
             self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
 
-    def test_fleet_x_fetch_no_infisical_and_card_precedence(self):
-        fetch_src = (REPO_ROOT / "bot_fleet/fleet-x/scripts/fetch.py").read_text(encoding="utf-8")
-        self.assertNotIn("Infisical", fetch_src)
-        self.assertIn('for section in ("card", "secrets")', fetch_src)
+
+class HonchoTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.honcho = load_module("honcho_cli", "honcho/scripts/honcho.py")
+
+    def test_honcho_dir_precedence(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            explicit = root / "explicit"
+            with mock.patch.dict(os.environ, {"HONCHO_HOME": str(explicit)}):
+                self.assertEqual(Path(self.honcho._honcho_dir()), explicit)
+
+            proj = root / "proj"
+            (proj / ".claude" / "honcho").mkdir(parents=True)
+            (proj / "docker-compose.yml").write_text("services: {}\n")
+            sub = proj / "nested" / "dir"
+            sub.mkdir(parents=True)
+            with mock.patch.dict(os.environ, {"HONCHO_HOME": ""}):
+                with mock.patch("os.getcwd", return_value=str(sub)):
+                    self.assertEqual(Path(self.honcho._honcho_dir()), proj / ".claude" / "honcho")
+
+    def test_routing_recall_remember_and_manage_alias(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td).resolve()
+            with mock.patch.dict(os.environ, {"HONCHO_HOME": str(home)}):
+                # session map via manage alias
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = self.honcho.main(["manage", "session", "map", "demo-proj"])
+                self.assertEqual(rc, 0)
+                self.assertEqual(self.honcho.get_active_session(), "demo-proj")
+
+                # recall semantic search
+                def fake_api(method, path, body=None):
+                    if path.endswith("/conclusions/query"):
+                        return [{"content": "User prefers uv", "id": "c1", "session_id": "demo-proj", "created_at": "2026-07-01T00:00:00Z"}]
+                    if path.endswith("/conclusions"):
+                        return [{"id": "c2"}]
+                    if path == "/health":
+                        return {"status": "ok"}
+                    if "/conclusions/list" in path:
+                        return {"total": 1, "items": [{"id": "c1", "content": "User prefers uv"}]}
+                    return {}
+
+                with mock.patch.object(self.honcho, "_api", side_effect=fake_api):
+                    buf = io.StringIO()
+                    with redirect_stdout(buf):
+                        rc = self.honcho.main(["recall", "python tooling"])
+                    self.assertEqual(rc, 0)
+                    self.assertIn("User prefers uv", buf.getvalue())
+
+                    buf = io.StringIO()
+                    with mock.patch("sys.stdin", io.StringIO('["User prefers stdlib-only scripts"]')):
+                        with redirect_stdout(buf):
+                            rc = self.honcho.main(["remember"])
+                    self.assertEqual(rc, 0)
+                    self.assertIn("Saved 1 observation(s) to session 'demo-proj'", buf.getvalue())
+
+                    buf = io.StringIO()
+                    with redirect_stdout(buf):
+                        rc = self.honcho.main(["manage", "status"])
+                    self.assertEqual(rc, 0)
+                    self.assertIn("Honcho API: HEALTHY", buf.getvalue())
+                    self.assertIn("Active session: demo-proj", buf.getvalue())
+
+    def test_unknown_command_and_no_legacy_skill_refs(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc = self.honcho.main(["does-not-exist"])
+        self.assertEqual(rc, 1)
+        src = (REPO_ROOT / "honcho/scripts/honcho.py").read_text(encoding="utf-8")
+        for legacy in ("honcho-manage", "honcho-recall", "honcho-remember"):
+            self.assertNotIn(legacy, src)
 
 
 if __name__ == "__main__":

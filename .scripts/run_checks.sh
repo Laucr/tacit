@@ -24,17 +24,7 @@ node bailiff/scripts/go/selftest.js
 echo "==> installer tests"
 bash .scripts/test-install.sh
 
-echo "==> fleet-x tests"
-(cd bot_fleet/fleet-x && python3 -m unittest discover -s tests -v)
-
-echo "==> repo unit tests (plumb, herald, ledger, inquest, artifacts, json-to-schema)"
+echo "==> repo unit tests (plumb, herald, ledger, inquest, artifacts, json-to-schema, honcho)"
 python3 -m unittest discover -s .scripts/tests -v
-
-echo "==> smoke-client Go tests & static clean check"
-(cd smoke-client/assets/smoke && go test -v ./...)
-node bailiff/scripts/go/check_errors.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
-node bailiff/scripts/go/check_defer.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
-node bailiff/scripts/go/check_context.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
-node bailiff/scripts/go/check_logging.js smoke-client/assets/smoke/main.go smoke-client/assets/smoke/parser.go smoke-client/assets/smoke/runner.go smoke-client/assets/smoke/adapter.go smoke-client/assets/http/adapter.go
 
 echo "ALL CHECKS PASSED"

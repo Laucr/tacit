@@ -204,13 +204,13 @@ list_skills() {
     done | sort
 }
 
-# Prefix rule: honcho-* -> vec-memory, else core. Any future skill that
+# Group rule: honcho / honcho-* -> vec-memory, else core. Any future skill that
 # implements vector-backed persistent memory (regardless of the underlying
 # tool) should be classified into the vec-memory group here.
 skill_group() {
     case "$1" in
-        honcho-*) printf 'vec-memory' ;;
-        *)        printf 'core' ;;
+        honcho|honcho-*) printf 'vec-memory' ;;
+        *)               printf 'core' ;;
     esac
 }
 
@@ -228,8 +228,8 @@ list_agents() {
 
 agent_group() {
     case "$1" in
-        honcho-*) printf 'vec-memory' ;;
-        *)        printf 'core' ;;
+        honcho|honcho-*) printf 'vec-memory' ;;
+        *)               printf 'core' ;;
     esac
 }
 
@@ -1396,7 +1396,7 @@ do_install() {
     if [[ "$prior_groups" == *"vec-memory"* || "$prior_groups" == *"honcho"* ]]; then had_vec_before=1; fi
     for g in "${CFG_GROUPS[@]}"; do [[ "$g" == "vec-memory" ]] && has_vec_now=1; done
     if (( has_vec_now && ! had_vec_before )); then
-        info "vec-memory enabled — set up the memory server via the 'honcho-manage' skill."
+        info "vec-memory enabled — set up the memory server via the 'honcho' skill ('/honcho setup')."
     fi
 }
 

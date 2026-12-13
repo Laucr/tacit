@@ -1,3 +1,0 @@
-{"kind":"target","order_id":"smoke-1","body":{"amount":42}}
-{"kind":"other","order_id":"smoke-2","body":{"amount":7}}
-[{"role":"user","content":"hand-authored payload for Mode B"}]

@@ -1,33 +1,35 @@
 #!/usr/bin/env python3
 """
-honcho_manage.py — Administrative operations for Honcho memory sidecar.
+honcho.py — Unified CLI for the Honcho long-term memory skill.
 
-Subcommands:
-    setup                   First-time bootstrap (docker compose up, create workspace/peers)
-    status                  Health check and stats
-    session map <name>      Bind to a named Honcho session
-    session list            List all sessions
-    session show <name>     Show session details
-    forget <id>             Delete a specific observation by ID
-    forget --query <q>      Search and delete matching observations
-    forget --session <name> Wipe all observations for a session
-    config show             Show current connection config
-    config set <key> <val>  Update connection config
+Routes across recall, remember, and administrative operations against the
+self-hosted Honcho v3 API.
 
 Usage:
-    python honcho_manage.py setup
-    python honcho_manage.py status
-    python honcho_manage.py session map my-project
-    python honcho_manage.py forget abc123
+    python3 honcho.py recall "<query>"              # semantic search (recent fallback)
+    python3 honcho.py recall --list                 # list recent memories
+    echo '["User prefers uv"]' | python3 honcho.py remember
+    python3 honcho.py setup                         # bootstrap Docker Compose sidecar
+    python3 honcho.py status                        # health check and stats
+    python3 honcho.py session map <name>            # bind active session
+    python3 honcho.py session list                  # list all sessions
+    python3 honcho.py session show <name>           # show session details
+    python3 honcho.py forget <id>                   # delete observation by ID
+    python3 honcho.py forget --query <q>            # search observations to delete
+    python3 honcho.py forget --session <name>       # wipe observations for a session
+    python3 honcho.py config show                   # show connection config
+    python3 honcho.py manage <subcommand> [args]    # alias for admin commands
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -35,17 +37,17 @@ _GLOBAL_DEFAULT = os.path.join(os.path.expanduser("~"), ".honcho")
 
 
 def _honcho_dir() -> str:
-    """Resolve config from HONCHO_HOME, cwd/repo, project-local, then global."""
+    """Resolve config from HONCHO_HOME, nearest .claude/honcho or Compose root, then ~/.honcho."""
     explicit = os.environ.get("HONCHO_HOME", "")
     if explicit:
         return os.path.abspath(os.path.expanduser(explicit))
     current = os.path.abspath(os.getcwd())
-    if os.path.isfile(os.path.join(current, "docker-compose.yml")):
-        return current
     for _ in range(10):
         candidate = os.path.join(current, ".claude", "honcho")
         if os.path.isdir(candidate):
             return candidate
+        if os.path.isfile(os.path.join(current, "docker-compose.yml")):
+            return current
         parent = os.path.dirname(current)
         if parent == current:
             break
@@ -53,8 +55,8 @@ def _honcho_dir() -> str:
     return _GLOBAL_DEFAULT
 
 
-def _load_dotenv():
-    """Load .env from the directory used for session and Compose state."""
+def _load_dotenv() -> None:
+    """Load .env from the resolved Honcho directory without clobbering existing env vars."""
     env_file = os.path.join(_honcho_dir(), ".env")
     if os.path.isfile(env_file):
         with open(env_file) as f:
@@ -75,34 +77,32 @@ WORKSPACE = os.environ.get("HONCHO_WORKSPACE", "claude-code")
 OBSERVER = os.environ.get("HONCHO_OBSERVER", "claude-code")
 OBSERVED = os.environ.get("HONCHO_OBSERVED", "user")
 
+
 def _session_file() -> str:
     return os.path.join(_honcho_dir(), "session.json")
 
 
-def _list_all_sessions() -> list[dict]:
-    """Fetch every sessions page instead of silently truncating at one page."""
-    items: list[dict] = []
-    page = 1
-    while True:
-        result = _api(
-            "POST",
-            f"/v3/workspaces/{WORKSPACE}/sessions/list?size=100&page={page}",
-            {},
-        )
-        batch = result.get("items", []) if isinstance(result, dict) else []
-        items.extend(batch)
-        pages = result.get("pages", page) if isinstance(result, dict) else page
-        if not batch or page >= pages:
-            return items
-        page += 1
+def get_active_session() -> str:
+    """Read the active session name from session.json, defaulting to 'global'."""
+    path = _session_file()
+    if os.path.isfile(path):
+        try:
+            with open(path) as f:
+                return json.load(f).get("session", "global")
+        except (json.JSONDecodeError, OSError):
+            pass
+    return "global"
 
 
 def _api(method: str, path: str, body: dict | None = None) -> dict | list:
+    """Make an HTTP request to the Honcho API."""
     url = f"{HONCHO_BASE}{path}"
-    data = json.dumps(body).encode() if body else None
+    data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
-        url, data=data, method=method,
-        headers={"Content-Type": "application/json"} if data else {},
+        url,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data is not None else {},
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
@@ -123,7 +123,168 @@ def _health_check() -> bool:
         return False
 
 
+def _handle_api_error(err: RuntimeError) -> None:
+    msg = str(err)
+    print(msg, file=sys.stderr)
+    if msg.startswith("Connection error:"):
+        print("Is Honcho running? Try: /honcho setup", file=sys.stderr)
+    sys.exit(1)
+
+
+def _list_all_sessions() -> list[dict]:
+    """Fetch every sessions page instead of silently truncating at one page."""
+    items: list[dict] = []
+    page = 1
+    while True:
+        result = _api(
+            "POST",
+            f"/v3/workspaces/{WORKSPACE}/sessions/list?size=100&page={page}",
+            {},
+        )
+        batch = result.get("items", []) if isinstance(result, dict) else []
+        items.extend(batch)
+        pages = result.get("pages", page) if isinstance(result, dict) else page
+        if not batch or page >= pages:
+            return items
+        page += 1
+
+
+# ── recall ────────────────────────────────────────────────────────────────
+
+
+def format_conclusions(conclusions: list) -> str:
+    """Format conclusions as a markdown list."""
+    if not conclusions:
+        return "No memories found."
+    lines = []
+    for c in conclusions:
+        content = c.get("content", "")
+        cid = c.get("id", "")
+        session = c.get("session_id", "")
+        created = c.get("created_at", "")[:10]
+        meta = f" (id: {cid})" if cid else ""
+        session_tag = f" [session: {session}]" if session else ""
+        date_tag = f" ({created})" if created else ""
+        lines.append(f"- {content}{session_tag}{date_tag}{meta}")
+    return "\n".join(lines)
+
+
+def semantic_search(query: str, session: str, top_k: int = 20) -> list:
+    """Query conclusions via semantic search."""
+    body: dict = {
+        "query": query,
+        "top_k": top_k,
+        "filters": {
+            "observer": OBSERVER,
+            "observed": OBSERVED,
+            "session_id": session,
+        },
+    }
+    result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/query", body)
+    return result if isinstance(result, list) else []
+
+
+def list_recent(session: str, size: int = 30) -> list:
+    """List recent conclusions (fallback when semantic search returns empty)."""
+    body: dict = {
+        "filters": {
+            "observer_id": OBSERVER,
+            "observed_id": OBSERVED,
+            "session_id": session,
+        },
+    }
+    result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/list?size={size}", body)
+    if isinstance(result, dict) and "items" in result:
+        return result["items"]
+    return result if isinstance(result, list) else []
+
+
+def cmd_recall(args: list[str]) -> None:
+    """Retrieve observations via semantic search or recent listing."""
+    if not args:
+        print("Usage: honcho.py recall <query> | recall --list", file=sys.stderr)
+        sys.exit(1)
+
+    session = get_active_session()
+
+    try:
+        if args[0] == "--list":
+            conclusions = list_recent(session)
+            header = f"## Stored Memories (session: {session})\n\n"
+        else:
+            query = " ".join(args)
+            conclusions = semantic_search(query, session)
+
+            if not conclusions:
+                conclusions = list_recent(session, size=10)
+                if conclusions:
+                    header = (
+                        f"## Memories (no semantic match for \"{query}\", "
+                        f"showing recent — session: {session})\n\n"
+                    )
+                else:
+                    header = ""
+            else:
+                header = f"## Relevant Memories for: \"{query}\" (session: {session})\n\n"
+    except RuntimeError as e:
+        _handle_api_error(e)
+
+    print(header + format_conclusions(conclusions))
+
+
+# ── remember ──────────────────────────────────────────────────────────────
+
+
+def cmd_remember(args: list[str]) -> None:
+    """Read a JSON array of observation strings from stdin and save to Honcho."""
+    raw = sys.stdin.read().strip()
+    if not raw:
+        print("No observations provided on stdin.", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        observations = json.loads(raw)
+    except json.JSONDecodeError as e:
+        print(f"Invalid JSON on stdin: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    if not isinstance(observations, list) or len(observations) == 0:
+        print("Expected a non-empty JSON array of observation strings.", file=sys.stderr)
+        sys.exit(1)
+
+    conclusions = []
+    session = get_active_session()
+    for index, obs in enumerate(observations):
+        if not isinstance(obs, str) or not obs.strip():
+            print(
+                f"Observation at index {index} must be a non-empty string.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        conclusions.append({
+            "content": obs.strip(),
+            "observer_id": OBSERVER,
+            "observed_id": OBSERVED,
+            "session_id": session,
+        })
+
+    # Ensure the session exists (idempotent create)
+    with contextlib.suppress(RuntimeError):
+        _api("POST", f"/v3/workspaces/{WORKSPACE}/sessions", {"name": session})
+
+    try:
+        result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions", {
+            "conclusions": conclusions,
+        })
+    except RuntimeError as e:
+        _handle_api_error(e)
+
+    count = len(result) if isinstance(result, list) else 0
+    print(f"Saved {count} observation(s) to session '{session}'.")
+
+
 # ── setup ─────────────────────────────────────────────────────────────────
+
 
 def _read_env_var(env_file: str, key: str) -> str | None:
     """Read a variable from a .env file (simple KEY=VALUE parsing)."""
@@ -143,26 +304,19 @@ def _read_env_var(env_file: str, key: str) -> str | None:
 
 
 def _parse_pg_uri(uri: str) -> dict:
-    """
-    Parse a PostgreSQL URI into components.
-    Handles: postgresql+psycopg://user:pass@host:port/dbname
-    Returns dict with keys: user, password, host, port, dbname, base_uri (without dbname).
-    """
-    # Strip the scheme
+    """Parse a PostgreSQL URI into components."""
     rest = uri
     for prefix in ("postgresql+psycopg://", "postgresql://", "postgres://"):
         if rest.startswith(prefix):
             rest = rest[len(prefix):]
             break
 
-    # Split user:pass@host:port/dbname
     auth, _, hostpath = rest.rpartition("@")
     user, _, password = auth.partition(":") if auth else ("", "", "")
     hostport, _, dbname = hostpath.partition("/")
     host, _, port_str = hostport.partition(":")
     port = port_str or "5432"
 
-    # Build a base URI pointing to the default 'postgres' database for admin operations
     scheme = "postgresql+psycopg://"
     if user and password:
         base_uri = f"{scheme}{user}:{password}@{host}:{port}/postgres"
@@ -182,16 +336,7 @@ def _parse_pg_uri(uri: str) -> dict:
 
 
 def _provision_database(db_uri: str) -> None:
-    """
-    Ensure the target database exists before the Honcho container starts.
-
-    Only creates the database if it doesn't exist. Schema setup (pgvector
-    extension, tables, migrations) is handled by Honcho's own entrypoint
-    via scripts/provision_db.py -> src.db.init_db().
-
-    Uses psql if available, falls back to psycopg if importable,
-    otherwise prints manual instructions.
-    """
+    """Ensure the target database exists before the Honcho container starts."""
     parsed = _parse_pg_uri(db_uri)
     dbname = parsed["dbname"]
     host = parsed["host"]
@@ -201,7 +346,6 @@ def _provision_database(db_uri: str) -> None:
 
     print(f"Checking database '{dbname}' on {host}:{port}...")
 
-    # Try psql first (most commonly available)
     psql_env = dict(os.environ)
     if password:
         psql_env["PGPASSWORD"] = password
@@ -234,7 +378,7 @@ def _provision_database(db_uri: str) -> None:
             )
             if create.returncode != 0:
                 print(f"  Error creating database: {create.stderr.strip()}", file=sys.stderr)
-                print(f"  Please create it manually: CREATE DATABASE \"{dbname}\";")
+                print(f'  Please create it manually: CREATE DATABASE "{dbname}";')
                 return
             print(f"  Database '{dbname}' created.")
         else:
@@ -243,7 +387,6 @@ def _provision_database(db_uri: str) -> None:
         print("  (pgvector extension + tables will be set up by Honcho on first start)")
         return
 
-    # Fallback: try psycopg directly (if installed in the environment)
     try:
         import psycopg  # type: ignore
 
@@ -254,15 +397,13 @@ def _provision_database(db_uri: str) -> None:
             admin_dsn += f" password={password}"
 
         with psycopg.connect(admin_dsn, autocommit=True) as conn, conn.cursor() as cur:
-                cur.execute(
-                    "SELECT 1 FROM pg_database WHERE datname = %s", (dbname,)
-                )
-                if not cur.fetchone():
-                    print(f"  Creating database '{dbname}'...")
-                    cur.execute(f'CREATE DATABASE "{dbname}"')
-                    print(f"  Database '{dbname}' created.")
-                else:
-                    print(f"  Database '{dbname}' already exists.")
+            cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (dbname,))
+            if not cur.fetchone():
+                print(f"  Creating database '{dbname}'...")
+                cur.execute(f'CREATE DATABASE "{dbname}"')
+                print(f"  Database '{dbname}' created.")
+            else:
+                print(f"  Database '{dbname}' already exists.")
 
         print("  (pgvector extension + tables will be set up by Honcho on first start)")
         return
@@ -271,14 +412,13 @@ def _provision_database(db_uri: str) -> None:
     except Exception as e:
         print(f"  Database check via psycopg failed: {e}", file=sys.stderr)
 
-    # Last resort: print manual instructions
     print("\n  Could not auto-check database (psql and psycopg not available).")
     print("  Please ensure the database exists before starting Honcho:\n")
     print(f'    CREATE DATABASE "{dbname}";')
     print("\n  Honcho will handle pgvector + schema setup on first start.")
 
 
-def cmd_setup(args: list[str]):
+def cmd_setup(args: list[str]) -> None:
     """Bootstrap the Honcho sidecar."""
     honcho_dir = _honcho_dir()
     compose_file = os.path.join(honcho_dir, "docker-compose.yml")
@@ -288,7 +428,6 @@ def cmd_setup(args: list[str]):
         print("Make sure you're in the project root.", file=sys.stderr)
         sys.exit(1)
 
-    # Ensure the honcho config directory exists
     os.makedirs(honcho_dir, exist_ok=True)
 
     env_file = os.path.join(honcho_dir, ".env")
@@ -301,14 +440,12 @@ def cmd_setup(args: list[str]):
             print(f"Error: neither {env_file} nor {example} exists.", file=sys.stderr)
             sys.exit(1)
 
-    # Read DB URI from .env to provision database + pgvector before Docker starts
     db_uri = _read_env_var(env_file, "HONCHO_DB_URI")
     if db_uri:
         _provision_database(db_uri)
     else:
         print("Using the PostgreSQL service managed by Docker Compose.")
 
-    # Start containers
     print("\nStarting Honcho sidecar...")
     result = subprocess.run(
         [
@@ -322,9 +459,7 @@ def cmd_setup(args: list[str]):
         sys.exit(1)
     print(result.stdout)
 
-    # Wait for health
     print("Waiting for Honcho API to be ready...")
-    import time
     for _attempt in range(300):
         if _health_check():
             print("Honcho API is healthy.")
@@ -338,7 +473,6 @@ def cmd_setup(args: list[str]):
         )
         sys.exit(1)
 
-    # Create workspace (idempotent — returns existing if name matches)
     print(f"Ensuring workspace '{WORKSPACE}'...")
     try:
         _api("POST", "/v3/workspaces", {"name": WORKSPACE})
@@ -346,12 +480,9 @@ def cmd_setup(args: list[str]):
         if "409" not in str(e) and "200" not in str(e):
             print(f"Warning: workspace creation: {e}", file=sys.stderr)
 
-    # Create peers (idempotent)
     print(f"Ensuring peers '{OBSERVER}' and '{OBSERVED}'...")
     try:
-        _api("POST", f"/v3/workspaces/{WORKSPACE}/peers", {
-            "name": OBSERVED,
-        })
+        _api("POST", f"/v3/workspaces/{WORKSPACE}/peers", {"name": OBSERVED})
     except RuntimeError as e:
         if "409" not in str(e) and "200" not in str(e):
             print(f"Warning: peer creation ({OBSERVED}): {e}", file=sys.stderr)
@@ -365,7 +496,6 @@ def cmd_setup(args: list[str]):
         if "409" not in str(e) and "200" not in str(e):
             print(f"Warning: peer creation ({OBSERVER}): {e}", file=sys.stderr)
 
-    # Initialize session.json if not exists
     sf = _session_file()
     if not os.path.isfile(sf):
         os.makedirs(os.path.dirname(sf), exist_ok=True)
@@ -373,7 +503,6 @@ def cmd_setup(args: list[str]):
             json.dump({"session": "global"}, f, indent=2)
         print(f"Created session config: {sf} (default: global)")
 
-    # Create the default 'global' session (idempotent)
     print("Ensuring default 'global' session...")
     try:
         _api("POST", f"/v3/workspaces/{WORKSPACE}/sessions", {"name": "global"})
@@ -382,35 +511,25 @@ def cmd_setup(args: list[str]):
             print(f"Warning: session creation (global): {e}", file=sys.stderr)
 
     print("\nSetup complete. Memory is ready.")
-    print("  - /honcho-remember  to save facts")
-    print("  - /honcho-recall    to query memories")
-    print("  - /honcho-manage session map <name>  to scope to a project")
+    print("  - /honcho remember                  to save facts")
+    print("  - /honcho recall                    to query memories")
+    print("  - /honcho session map <name>        to scope to a project")
 
 
 # ── status ────────────────────────────────────────────────────────────────
 
-def cmd_status(args: list[str]):
+
+def cmd_status(args: list[str]) -> None:
     """Show Honcho health and memory stats."""
-    # Health check
     if _health_check():
         print("Honcho API: HEALTHY")
     else:
         print("Honcho API: NOT REACHABLE")
-        print("Run /honcho-manage setup to start the sidecar.")
+        print("Run /honcho setup to start the sidecar.")
         return
 
-    # Active session
-    sf = _session_file()
-    session = "global"
-    if os.path.isfile(sf):
-        try:
-            with open(sf) as f:
-                session = json.load(f).get("session", "global")
-        except (json.JSONDecodeError, OSError):
-            pass
-    print(f"Active session: {session}")
+    print(f"Active session: {get_active_session()}")
 
-    # Count conclusions
     try:
         result = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/list?size=1", {})
         total = result.get("total", 0) if isinstance(result, dict) else "?"
@@ -421,7 +540,8 @@ def cmd_status(args: list[str]):
 
 # ── session ───────────────────────────────────────────────────────────────
 
-def cmd_session(args: list[str]):
+
+def cmd_session(args: list[str]) -> None:
     """Manage session binding."""
     if not args:
         print("Usage: session map <name> | session list | session show <name>", file=sys.stderr)
@@ -439,7 +559,7 @@ def cmd_session(args: list[str]):
         with open(sf, "w") as f:
             json.dump({"session": name}, f, indent=2)
         print(f"Active session set to: {name}")
-        print("Subsequent /honcho-remember and /honcho-recall will use this session.")
+        print("Subsequent /honcho remember and /honcho recall will use this session.")
 
     elif sub == "list":
         try:
@@ -460,14 +580,7 @@ def cmd_session(args: list[str]):
             print("Usage: session show <name>", file=sys.stderr)
             sys.exit(1)
         name = args[1]
-        sf = _session_file()
-        current = "global"
-        if os.path.isfile(sf):
-            try:
-                with open(sf) as f:
-                    current = json.load(f).get("session", "global")
-            except (json.JSONDecodeError, OSError):
-                pass
+        current = get_active_session()
         try:
             session = next(
                 (
@@ -494,7 +607,8 @@ def cmd_session(args: list[str]):
 
 # ── forget ────────────────────────────────────────────────────────────────
 
-def cmd_forget(args: list[str]):
+
+def cmd_forget(args: list[str]) -> None:
     """Delete observations."""
     if not args:
         print("Usage: forget <id> | forget --query <q> | forget --session <name>", file=sys.stderr)
@@ -502,7 +616,6 @@ def cmd_forget(args: list[str]):
 
     if args[0] == "--query" and len(args) > 1:
         query = " ".join(args[1:])
-        # Search for matching conclusions
         results = _api("POST", f"/v3/workspaces/{WORKSPACE}/conclusions/query", {
             "query": query,
             "top_k": 10,
@@ -539,10 +652,7 @@ def cmd_forget(args: list[str]):
                 cid = c.get("id")
                 if cid:
                     try:
-                        _api(
-                            "DELETE",
-                            f"/v3/workspaces/{WORKSPACE}/conclusions/{cid}",
-                        )
+                        _api("DELETE", f"/v3/workspaces/{WORKSPACE}/conclusions/{cid}")
                         count += 1
                         deleted_this_page += 1
                     except RuntimeError as e:
@@ -555,7 +665,6 @@ def cmd_forget(args: list[str]):
         print(f"Deleted {count} observation(s) from session '{session_name}'.")
 
     else:
-        # Delete by ID
         cid = args[0]
         try:
             _api("DELETE", f"/v3/workspaces/{WORKSPACE}/conclusions/{cid}")
@@ -567,7 +676,8 @@ def cmd_forget(args: list[str]):
 
 # ── config ────────────────────────────────────────────────────────────────
 
-def cmd_config(args: list[str]):
+
+def cmd_config(args: list[str]) -> None:
     """Show or update connection config."""
     if not args or args[0] == "show":
         print(f"Honcho API URL:  {HONCHO_BASE}")
@@ -575,23 +685,16 @@ def cmd_config(args: list[str]):
         print(f"Observer peer:   {OBSERVER}")
         print(f"Observed peer:   {OBSERVED}")
         print(f"Docker Compose:  {os.path.join(_honcho_dir(), 'docker-compose.yml')}")
-        sf = _session_file()
-        session = "global"
-        if os.path.isfile(sf):
-            try:
-                with open(sf) as f:
-                    session = json.load(f).get("session", "global")
-            except (json.JSONDecodeError, OSError):
-                pass
-        print(f"Active session:  {session}")
+        print(f"Active session:  {get_active_session()}")
     else:
-        print("Config modification is done via .env file in .claude/honcho/")
+        print("Config modification is done via .env file in .claude/honcho/ (or ~/.honcho/)")
         print(f"Edit: {os.path.join(_honcho_dir(), '.env')}")
 
 
-# ── main ──────────────────────────────────────────────────────────────────
+# ── routing ───────────────────────────────────────────────────────────────
 
-COMMANDS = {
+
+ADMIN_COMMANDS = {
     "setup": cmd_setup,
     "status": cmd_status,
     "session": cmd_session,
@@ -600,30 +703,63 @@ COMMANDS = {
 }
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Honcho Memory Manager")
-        print()
-        print("Subcommands:")
-        print("  setup                    Bootstrap Docker sidecar")
-        print("  status                   Health check and stats")
-        print("  session map <name>       Bind to a Honcho session")
-        print("  session list             List all sessions")
-        print("  forget <id>              Delete observation by ID")
-        print("  forget --query <q>       Find observations to delete")
-        print("  forget --session <name>  Wipe session observations")
-        print("  config show              Show connection config")
-        sys.exit(0)
+def cmd_manage(args: list[str]) -> None:
+    """Route `manage <subcommand> [args]` to administrative commands."""
+    if not args or args[0] in ("-h", "--help"):
+        _print_usage()
+        return
+    sub = args[0]
+    handler = ADMIN_COMMANDS.get(sub)
+    if not handler:
+        print(f"Unknown manage subcommand: {sub}", file=sys.stderr)
+        print(f"Available: {', '.join(ADMIN_COMMANDS.keys())}", file=sys.stderr)
+        sys.exit(1)
+    handler(args[1:])
 
-    cmd = sys.argv[1]
+
+COMMANDS = {
+    "recall": cmd_recall,
+    "remember": cmd_remember,
+    "manage": cmd_manage,
+    **ADMIN_COMMANDS,
+}
+
+
+def _print_usage() -> None:
+    print("Honcho Long-Term Memory CLI")
+    print()
+    print("Commands:")
+    print("  recall <query>           Semantic search with recent fallback")
+    print("  recall --list            List recent memories in active session")
+    print("  remember                 Read JSON string array from stdin and save")
+    print("  setup                    Bootstrap Docker Compose sidecar")
+    print("  status                   Health check and stats")
+    print("  session map <name>       Bind to a Honcho session")
+    print("  session list             List all sessions")
+    print("  session show <name>      Show session details")
+    print("  forget <id>              Delete observation by ID")
+    print("  forget --query <q>       Find observations to delete")
+    print("  forget --session <name>  Wipe session observations")
+    print("  config show              Show connection config")
+    print("  manage <subcommand>      Alias for setup|status|session|forget|config")
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if not args or args[0] in ("-h", "--help"):
+        _print_usage()
+        return 0
+
+    cmd = args[0]
     handler = COMMANDS.get(cmd)
     if not handler:
         print(f"Unknown command: {cmd}", file=sys.stderr)
         print(f"Available: {', '.join(COMMANDS.keys())}", file=sys.stderr)
-        sys.exit(1)
+        return 1
 
-    handler(sys.argv[2:])
+    handler(args[1:])
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

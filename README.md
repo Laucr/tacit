@@ -6,12 +6,7 @@ A cohesive toolkit of AI-powered skills—and their companion app bundles—for 
 
 ## Overview
 
-This repository contains **17 independent skills** designed to streamline software development workflows.
-
-### Grok Bot fleet
-
-- **[bot_fleet](./bot_fleet/)** — Shared, non-personal Grok Bot fleet skills and authored by Dr Eggbot.
-
+This repository contains **14 independent skills** designed to streamline software development workflows.
 
 ### Onboarding & Maintenance
 - **[warmup](./warmup/SKILL.md)** — Codebase onboarding. Explore repo structure, extract Go conventions, and distill them into a Claude-compatible development rule file.
@@ -27,7 +22,6 @@ This repository contains **17 independent skills** designed to streamline softwa
 ### Verification
 - **[bailiff](./bailiff/SKILL.md)** — Spec-driven verification with contract-level testing. Validates implementations against specifications, runs Go quality checks, and scans the tree (including `.claude/` / `.agent/`) for leaked local paths, secrets, and leftover unchosen-path comments.
 - **[plumb](./plumb/SKILL.md)** — Compare versions on PRD / plan / build / bailiff artifacts and report which features have stale plans, builds, or verdicts. Read-only sensor — never modifies files. Auto-invoked by builder and bailiff as a pre-flight check.
-- **[smoke-client](./smoke-client/SKILL.md)** — Scaffold a standalone Go smoke-test client for one in-process function or live HTTP endpoint. Replays JSONL inputs without booting the surrounding service and writes stable parsed, results, skipped, and failures JSONL artifacts; dry-run mode performs decoding only and makes no network calls.
 - **[inquest](./inquest/SKILL.md)** — Post-verdict / post-deploy investigation with two modes: **smoke** (three-way diff PRD ↔ code ↔ smoke, diagnose whether the failure is a code bug, spec gap, spec-stale, or environment issue) and **triage** (walk a bailiff report's findings, independently verify each, fix the real ones in place — scoped to files the finding names — and flip the bailiff report's status to reflect what actually happened). Never invokes other skills.
 
 ### After-action retrospective
@@ -39,17 +33,16 @@ This repository contains **17 independent skills** designed to streamline softwa
 ### Utilities
 - **[json-to-schema](./json-to-schema/SKILL.md)** — Convert a sample `.json` file into a draft-07 JSON Schema definition. Infers types, factors shared sub-structures into `$ref` definitions, and adds semantic annotations (datetime, HTML, signed URLs). Includes a validation script.
 
-### Long-term Memory: the Honcho suite
+### Long-term Memory: Honcho
 
-The three Honcho skills form a complete memory loop rather than a bag of isolated commands: administer the service, save durable context, and bring the right context back into later work.
+- **[honcho](./honcho/SKILL.md)** — Unified long-term memory skill backed by a self-hosted Honcho sidecar, routing internally across the full memory loop:
+  - **recall** — Retrieve stored knowledge via semantic search (with recent fallback) or recent-memory listing, scoped to the active session so project contexts do not bleed into one another.
+  - **remember** — Turn user preferences, project facts, decisions, and standing instructions into validated, atomic observations saved to the active session (always with user consent).
+  - **manage** (`setup`, `status`, `session`, `forget`, `config`) — Bootstrap and build the Docker Compose stack, wait for readiness, inspect health and session details, switch session scopes, and safely clean up memories across every API page.
 
-- **[honcho-manage](./honcho-manage/SKILL.md)** — Operate the self-hosted Honcho sidecar end to end: bootstrap and build the Docker Compose stack, wait for service readiness, inspect health and session details, switch scopes, and safely clean up memories across every API page.
-- **[honcho-remember](./honcho-remember/SKILL.md)** — Turn user preferences, project facts, decisions, and standing instructions into validated, atomic observations stored in the active session.
-- **[honcho-recall](./honcho-recall/SKILL.md)** — Bring stored knowledge back with recent-memory listing or semantic search, consistently scoped to the active session so project contexts do not bleed into one another.
+For a fully self-hosted stack, this skill works especially well with **[Laucr/honcho](https://github.com/Laucr/honcho)**, a Honcho fork that includes a self-hosted embedding service. The pairing keeps memory storage and embedding inference under your control while preserving the same manage → remember → recall workflow.
 
-For a fully self-hosted stack, these skills work especially well with **[Laucr/honcho](https://github.com/Laucr/honcho)**, a Honcho fork that includes a self-hosted embedding service. The pairing keeps memory storage and embedding inference under your control while preserving the same manage → remember → recall workflow.
-
-Together with **Memboard** in [`.pkg/memboard`](./.pkg/memboard/), the suite provides both agent-native workflows and a human-friendly web control surface for browsing, searching, and deleting stored memories.
+Together with **Memboard** in [`.pkg/memboard`](./.pkg/memboard/), it provides both agent-native workflows and a human-friendly web control surface for browsing, searching, and deleting stored memories.
 
 ## Quick Start Workflow
 
@@ -84,9 +77,6 @@ When the spec moves while implementation is in flight:
 When the real world disagrees with the spec, or bailiff leaves open findings:
 
 ```
-*. smoke-client → Scaffold a JSONL-driven harness for one function or HTTP
-                  endpoint; dry-run validates inputs, online runs produce
-                  parsed/results/skipped/failures evidence.
 *. inquest      → smoke mode: three-way diff (PRD says ↔ code does ↔ smoke saw)
                   → diagnose code-bug vs spec-stale vs spec-gap vs environment.
                   triage mode: verify each bailiff finding, fix the real ones in
@@ -96,15 +86,15 @@ When the real world disagrees with the spec, or bailiff leaves open findings:
 
 Blueprint, builder, and bailiff exchange context automatically via the **context ledger** — blueprint decisions inform builder, builder divergences inform bailiff, and bailiff verdicts feed back into the next blueprint cycle. The frontmatter on each artifact (PRD `version`, plan `prd_version`, build/bailiff `prd_version` + `plan_version`) is what `plumb` and `pivot` read to keep the chain honest as requirements evolve.
 
-For long-term memory:
+For long-term memory (routed inside `honcho`):
 
 ```
-1. honcho-manage   → Setup and administer memory sidecar
-2. honcho-remember → Save preferences, decisions, context
-3. honcho-recall   → Retrieve stored knowledge
+1. honcho setup / session → Setup and administer memory sidecar
+2. honcho remember        → Save preferences, decisions, context
+3. honcho recall          → Retrieve stored knowledge
 ```
 
-The suite resolves its Honcho home from `HONCHO_HOME` first, then the current project (a Compose root or nearest `.claude/honcho/`), and finally Honcho's global `~/.honcho/` convention. This makes one installation useful both for globally shared preferences and for isolated project sessions.
+The `honcho` skill resolves its home from `HONCHO_HOME` first, then the current project (nearest `.claude/honcho/` or Compose root), and finally Honcho's global `~/.honcho/` convention. This makes one installation useful both for globally shared preferences and for isolated project sessions.
 
 ## Companion bundles (`.pkg`)
 
@@ -112,7 +102,7 @@ Skills are the agent-facing interface; `.pkg/` contains the optional software th
 
 ### Memboard
 
-**[Memboard](./.pkg/memboard/)** is the web companion to the Honcho memory suite. It turns the same Honcho v3 API used by the skills into a compact control panel where a person can:
+**[Memboard](./.pkg/memboard/)** is the web companion to the `honcho` memory skill. It turns the same Honcho v3 API used by the skill into a compact control panel where a person can:
 
 - see service health and memory counts;
 - browse all memories or filter them by session;
@@ -192,7 +182,7 @@ Preflight refuses to tag on a dirty tree or an already-tagged HEAD unless `--for
 `.policy/` holds two variants of the standard policy files:
 
 - `.policy/core/` — the base narrative, no long-term-memory references.
-- `.policy/vec-memory/` — the same narrative with long-term-memory rules and route entries woven in. Currently backed by the `honcho-*` skill set; the `vec-memory` name is deliberately capability-scoped so the underlying tool can change without a rename.
+- `.policy/vec-memory/` — the same narrative with long-term-memory rules and route entries woven in. Currently backed by the `honcho` skill; the `vec-memory` name is deliberately capability-scoped so the underlying tool can change without a rename.
 
 The installer picks the variant based on the enabled group set (`--groups core,vec-memory` → `vec-memory`, otherwise `core`). Both files must stay in step for the shared narrative — enforced mechanically by `python3 .scripts/lint_repo.py --strict-docs` (run via `bash .scripts/run_checks.sh --strict-docs`).
 
@@ -216,7 +206,7 @@ Resolution order for runtime values:
 3. `.claude/settings.json` (project-level harness settings)
 4. `~/.claude/settings.json` (user-level harness settings)
 
-> Honcho skills (`honcho-manage`, `honcho-recall`, `honcho-remember`) intentionally use `~/.honcho/` — that path is Honcho's own product convention, not a tacit-skills config and is not relocated.
+> The `honcho` skill intentionally uses `~/.honcho/` — that path is Honcho's own product convention, not a tacit-skills config and is not relocated.
 
 ### Migrating from older layouts
 
@@ -244,17 +234,16 @@ Constraints every new skill must follow if it needs to **persist anything in the
 6. **Document the path.** Every skill that persists config must mention the exact path in its `SKILL.md` Setup section, and the README's "Configuration / Currently registered" list must be updated in the same change.
 7. **No secrets in the config file.** Tokens, passwords, API keys, etc. belong in env vars (or a user-managed `auth.env_file` reference); the YAML/JSON in `~/.config/tacit-skills/` should be safe to back up to a personal git repo without leaking credentials.
 
-A skill that does not need to persist anything (most of them — `pivot`, `bailiff`, `blueprint`, `builder`, `charter`, `code-analyze`, `distill`, `inquest`, `json-to-schema`, `plumb`, `scout`, `smoke-client`, `warmup`) should not create any file under `~/.config/tacit-skills/`. Stay stateless when you can.
+A skill that does not need to persist anything (most of them — `pivot`, `bailiff`, `blueprint`, `builder`, `charter`, `code-analyze`, `distill`, `inquest`, `json-to-schema`, `plumb`, `scout`, `warmup`) should not create any file under `~/.config/tacit-skills/`. Stay stateless when you can.
 
 ## Repository layout
 
 Each skill is one directory at the repo root containing `SKILL.md` plus optional `scripts/` and `references/` subdirectories. **The Claude Code skill loader treats every non-dotfile top-level directory as a skill candidate**, so any repo-wide tooling lives under a hidden directory:
 
-- `.scripts/` — repo-wide tools (`install.sh`, `release.sh`, `migrate-configs.py`, `test-install.sh`)
+- `.scripts/` — repo-wide tools (`install.sh`, `release.sh`, `migrate-configs.py`, `test-install.sh`, `lint_repo.py`, `validate_artifacts.py`, `run_checks.sh`)
 - `.policy/` — policy variants (`core/`, `vec-memory/`) rendered into each vendor's `policy_dir` by the installer
 - `.agents/` — agent wrappers (`bailiff.md`, `inquest.md`) rendered into each vendor's `agents_dir` by the installer
-- `.pkg/` — optional companion applications and distributable bundles attached to specific skill suites; currently includes the Honcho suite's Memboard web UI
+- `.pkg/` — optional companion applications and distributable bundles attached to specific skills; currently includes Honcho's Memboard web UI
 - `.claude/` — harness state and permissions
-- `bot_fleet/` — intentional nested skill pack for the Grok Bot multi-agent fleet (exception to one-skill-per-top-level); documented in [bot_fleet/README.md](./bot_fleet/README.md)
 
-Don't add new non-dot top-level directories unless they're a real skill with a `SKILL.md`, or an intentional nested pack documented like `bot_fleet/`.
+Don't add new non-dot top-level directories unless they're a real skill with a `SKILL.md`.

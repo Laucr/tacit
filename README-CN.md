@@ -6,12 +6,7 @@
 
 ## 概览
 
-本仓库包含 **17 个独立技能**，旨在简化软件开发工作流。
-
-### Grok Bot 舰队
-
-- **[bot_fleet](./bot_fleet/)** — Grok Bot 舰队的共享、非个人技能，作者：Dr Eggbot。
-
+本仓库包含 **14 个独立技能**，旨在简化软件开发工作流。
 
 ### 上手与维护
 
@@ -30,7 +25,6 @@
 
 - **[bailiff](./bailiff/SKILL.md)** — 规格驱动的验证与契约级测试。检查实现是否符合规格，执行 Go 代码质量检查，并扫描代码树（含 `.claude/`、`.agent/`）中泄露的本机路径、密钥以及未采纳方案的残留注释。
 - **[plumb](./plumb/SKILL.md)** — 对比 PRD、计划、构建报告和 bailiff 产物的版本，指出哪些功能的计划、构建或结论已经过期。它是只读传感器，不会修改文件；builder 和 bailiff 会在预检阶段自动调用它。
-- **[smoke-client](./smoke-client/SKILL.md)** — 为单个进程内函数或在线 HTTP 端点搭建独立的 Go 冒烟测试客户端。无需启动周边服务即可重放 JSONL 输入，并稳定输出 parsed、results、skipped 和 failures 等 JSONL 产物；dry-run 模式只解码，不发起网络请求。
 - **[inquest](./inquest/SKILL.md)** — 在验证结论或部署之后展开调查，包含两种模式：**smoke**（对比 PRD ↔ 代码 ↔ 冒烟结果，判断故障属于代码缺陷、规格缺口、规格过期还是环境问题）和 **triage**（逐项核验 bailiff 报告，限定在问题指向的文件内修复真实问题、驳回误报，并更新报告状态）。不会调用其他技能。
 
 ### 事后复盘
@@ -45,15 +39,14 @@
 
 - **[json-to-schema](./json-to-schema/SKILL.md)** — 将示例 `.json` 文件转换为 draft-07 JSON Schema。能够推断类型、把共享子结构提取为 `$ref` 定义，并添加日期时间、HTML、签名 URL 等语义标注；附带验证脚本。
 
-### 长期记忆：Honcho 套件
+### 长期记忆：Honcho
 
-三个 Honcho 技能共同构成完整的记忆闭环，而不是一组互不相关的命令：管理服务、保存持久上下文，并在后续工作中取回正确的上下文。
+- **[honcho](./honcho/SKILL.md)** — 基于自托管 Honcho sidecar 的统一长期记忆技能，在技能内部路由完整的记忆闭环：
+  - **recall** — 通过语义搜索（附带近期记录回退）或近期记忆列表取回已保存知识，并始终限定在当前会话内，防止不同项目的上下文相互串扰。
+  - **remember** — 将用户偏好、项目事实、决策和长期指令转换为经过验证的原子化观察并保存到当前会话（写入前始终征求用户同意）。
+  - **manage**（`setup`、`status`、`session`、`forget`、`config`）— 引导并构建 Docker Compose 服务栈、等待服务就绪、检查健康状态与会话详情、切换会话作用域，以及跨全部 API 分页安全清理记忆。
 
-- **[honcho-manage](./honcho-manage/SKILL.md)** — 端到端运维自托管 Honcho sidecar：引导并构建 Docker Compose 服务栈、等待服务就绪、检查健康状态与会话详情、切换作用域，以及跨全部 API 分页安全清理记忆。
-- **[honcho-remember](./honcho-remember/SKILL.md)** — 将用户偏好、项目事实、决策和长期指令转换为经过验证的原子化观察，并保存到当前会话。
-- **[honcho-recall](./honcho-recall/SKILL.md)** — 通过近期记忆列表或语义搜索取回已保存知识，并始终限定在当前会话内，防止不同项目的上下文相互串扰。
-
-如需完全自托管的服务栈，建议将这些技能与 **[Laucr/honcho](https://github.com/Laucr/honcho)** 配合使用。该 Honcho 分支包含自托管的嵌入服务，让记忆存储和嵌入推理都处于你的掌控之下，同时保留相同的“管理 → 记忆 → 召回”工作流。
+如需完全自托管的服务栈，建议将该技能与 **[Laucr/honcho](https://github.com/Laucr/honcho)** 配合使用。该 Honcho 分支包含自托管的嵌入服务，让记忆存储和嵌入推理都处于你的掌控之下，同时保留相同的“管理 → 记忆 → 召回”工作流。
 
 再配合 [`.pkg/memboard`](./.pkg/memboard/) 中的 **Memboard**，这套方案既能提供面向 Agent 的原生工作流，也能提供便于人工浏览、搜索和删除记忆的 Web 控制界面。
 
@@ -89,9 +82,6 @@
 当真实环境与规格不符，或 bailiff 留下未解决的问题时：
 
 ```
-*. smoke-client → 为一个函数或 HTTP 端点搭建 JSONL 驱动的测试工具；
-                  dry-run 验证输入，在线运行则产出
-                  parsed/results/skipped/failures 证据。
 *. inquest      → smoke 模式：三方对比（PRD 怎么说 ↔ 代码怎么做 ↔ 冒烟看到了什么），
                   判断代码缺陷、规格过期、规格缺口或环境问题。
                   triage 模式：核验每个 bailiff 发现、修复真实问题、
@@ -100,15 +90,15 @@
 
 Blueprint、builder 和 bailiff 通过**上下文账本**自动交换信息：blueprint 的决策会传递给 builder，builder 的偏离会传递给 bailiff，而 bailiff 的结论会反馈到下一轮 blueprint。每个产物的 frontmatter（PRD 的 `version`、计划的 `prd_version`、构建/bailiff 的 `prd_version` 和 `plan_version`）是 `plumb` 与 `pivot` 在需求演进过程中保持整条链路可信的依据。
 
-长期记忆工作流：
+长期记忆工作流（在 `honcho` 技能内部路由）：
 
 ```
-1. honcho-manage   → 设置并管理记忆 sidecar
-2. honcho-remember → 保存偏好、决策和上下文
-3. honcho-recall   → 取回已保存知识
+1. honcho setup / session → 设置并管理记忆 sidecar
+2. honcho remember        → 保存偏好、决策和上下文
+3. honcho recall          → 取回已保存知识
 ```
 
-Honcho 套件会首先从 `HONCHO_HOME` 解析其主目录，其次使用当前项目（Compose 根目录或最近的 `.claude/honcho/`），最后回退到 Honcho 全局约定 `~/.honcho/`。因此，同一套安装既能保存跨项目共享的偏好，也能维护彼此隔离的项目会话。
+`honcho` 技能会首先从 `HONCHO_HOME` 解析其主目录，其次使用当前项目（最近的 `.claude/honcho/` 或 Compose 根目录），最后回退到 Honcho 全局约定 `~/.honcho/`。因此，同一套安装既能保存跨项目共享的偏好，也能维护彼此隔离的项目会话。
 
 ## 配套应用包（`.pkg`）
 
@@ -116,7 +106,7 @@ Honcho 套件会首先从 `HONCHO_HOME` 解析其主目录，其次使用当前�
 
 ### Memboard
 
-**[Memboard](./.pkg/memboard/)** 是 Honcho 记忆套件的 Web 配套应用。它把技能所使用的同一套 Honcho v3 API 转换为紧凑的控制面板，用户可以：
+**[Memboard](./.pkg/memboard/)** 是 `honcho` 记忆技能的 Web 配套应用。它把技能所使用的同一套 Honcho v3 API 转换为紧凑的控制面板，用户可以：
 
 - 查看服务健康状态和记忆数量；
 - 浏览全部记忆或按会话过滤；
@@ -196,9 +186,9 @@ bash .scripts/release.sh --dry-run patch
 `.policy/` 保存标准策略文件的两个版本：
 
 - `.policy/core/` — 基础说明，不包含长期记忆内容。
-- `.policy/vec-memory/` — 在同一套说明中加入长期记忆规则和路由。目前由 `honcho-*` 技能组提供能力；`vec-memory` 采用能力导向命名，因此未来替换底层工具时无需改名。
+- `.policy/vec-memory/` — 在同一套说明中加入长期记忆规则和路由。目前由 `honcho` 技能提供能力；`vec-memory` 采用能力导向命名，因此未来替换底层工具时无需改名。
 
-安装器根据启用的分组选择版本（`--groups core,vec-memory` 使用 `vec-memory`，否则使用 `core`）。两套文件的公共内容必须同步维护，而差异部分正是它们存在的意义。这里没有 lint 步骤，两套 `.md` 文件的 `diff` 就是审查界面。
+安装器根据启用的分组选择版本（`--groups core,vec-memory` 使用 `vec-memory`，否则使用 `core`）。两套文件的公共内容必须同步维护，由 `python3 .scripts/lint_repo.py --strict-docs`（通过 `bash .scripts/run_checks.sh --strict-docs` 运行）机械校验。
 
 兼容旧参数：`--groups honcho` 和 `--enable-group honcho` 仍然可用，并会静默映射到 `vec-memory`。
 
@@ -222,7 +212,7 @@ bash .scripts/release.sh --dry-run patch
 3. `.claude/settings.json`（项目级运行环境设置）
 4. `~/.claude/settings.json`（用户级运行环境设置）
 
-> Honcho 技能（`honcho-manage`、`honcho-recall`、`honcho-remember`）有意使用 `~/.honcho/`。这是 Honcho 自身的产品约定，并非 tacit-skills 配置，因此不会迁移到其他位置。
+> `honcho` 技能有意使用 `~/.honcho/`。这是 Honcho 自身的产品约定，并非 tacit-skills 配置，因此不会迁移到其他位置。
 
 ### 从旧目录结构迁移
 
@@ -250,17 +240,16 @@ python .scripts/migrate-configs.py --check    # 若已完成迁移则返回 0
 6. **记录路径。** 每个持久化配置的技能都必须在其 `SKILL.md` 的 Setup 章节中注明准确路径，并在 README 的“配置/当前已注册”列表中同步更新。
 7. **配置文件不得包含密钥。** Token、密码、API Key 等必须放在环境变量中，或通过用户管理的 `auth.env_file` 引用。`~/.config/tacit-skills/` 下的 YAML/JSON 应当可以安全备份到个人 Git 仓库而不泄露凭据。
 
-无需持久化任何内容的技能（大多数技能，包括 `pivot`、`bailiff`、`blueprint`、`builder`、`charter`、`code-analyze`、`distill`、`inquest`、`json-to-schema`、`plumb`、`scout`、`smoke-client` 和 `warmup`）不应在 `~/.config/tacit-skills/` 下创建文件。能保持无状态时就保持无状态。
+无需持久化任何内容的技能（大多数技能，包括 `pivot`、`bailiff`、`blueprint`、`builder`、`charter`、`code-analyze`、`distill`、`inquest`、`json-to-schema`、`plumb`、`scout` 和 `warmup`）不应在 `~/.config/tacit-skills/` 下创建文件。能保持无状态时就保持无状态。
 
 ## 仓库布局
 
 每个技能都位于仓库根目录下的独立目录中，包含 `SKILL.md`，并可选包含 `scripts/` 和 `references/` 子目录。**Claude Code 技能加载器会把每个非隐藏的顶层目录都视为候选技能**，因此仓库级工具统一放在隐藏目录中：
 
-- `.scripts/` — 仓库级工具（`install.sh`、`release.sh`、`migrate-configs.py`、`test-install.sh`）
+- `.scripts/` — 仓库级工具（`install.sh`、`release.sh`、`migrate-configs.py`、`test-install.sh`、`lint_repo.py`、`validate_artifacts.py`、`run_checks.sh`）
 - `.policy/` — 策略变体（`core/`、`vec-memory/`），由安装器写入各厂商的 `policy_dir`
 - `.agents/` — Agent 包装器（`bailiff.md`、`inquest.md`），由安装器写入各厂商的 `agents_dir`
-- `.pkg/` — 与特定技能套件配套的可选应用和可分发软件包；当前包含 Honcho 套件的 Memboard Web UI
+- `.pkg/` — 与特定技能配套的可选应用和可分发软件包；当前包含 Honcho 的 Memboard Web UI
 - `.claude/` — 运行环境状态与权限配置
-- `bot_fleet/` — Grok Bot 多智能体舰队的有意嵌套技能包（一对顶层一技能约定的例外）；详见 [bot_fleet/README.md](./bot_fleet/README.md)
 
-除非新目录确实是包含 `SKILL.md` 的技能，或像 `bot_fleet/` 这样有文档说明的有意嵌套包，否则不要添加新的非隐藏顶层目录。
+除非新目录确实是包含 `SKILL.md` 的技能，否则不要添加新的非隐藏顶层目录。

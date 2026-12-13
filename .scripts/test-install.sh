@@ -61,7 +61,7 @@ count_core_skills() {
         name="$(basename "$d")"
         [[ "$name" == .* ]] && continue
         [[ -f "$d/SKILL.md" ]] || continue
-        [[ "$name" == honcho-* ]] && continue
+        [[ "$name" == honcho || "$name" == honcho-* ]] && continue
         n=$((n+1))
     done
     printf '%d' "$n"
@@ -72,20 +72,20 @@ count_honcho_skills() {
     for d in "$REPO_ROOT"/*/; do
         [[ -d "$d" ]] || continue
         name="$(basename "$d")"
-        [[ "$name" == honcho-* && -f "$d/SKILL.md" ]] || continue
+        [[ ( "$name" == honcho || "$name" == honcho-* ) && -f "$d/SKILL.md" ]] || continue
         n=$((n+1))
     done
     printf '%d' "$n"
 }
 
-# Count core (non-honcho-*) agent wrappers under .agents/.
+# Count core (non-honcho) agent wrappers under .agents/.
 count_core_agents() {
     local n=0 f name
     [[ -d "$REPO_ROOT/.agents" ]] || { printf '0'; return; }
     for f in "$REPO_ROOT/.agents"/*.md; do
         [[ -f "$f" ]] || continue
         name="$(basename "$f" .md)"
-        [[ "$name" == honcho-* ]] && continue
+        [[ "$name" == honcho || "$name" == honcho-* ]] && continue
         n=$((n+1))
     done
     printf '%d' "$n"
@@ -97,7 +97,7 @@ count_honcho_agents() {
     for f in "$REPO_ROOT/.agents"/*.md; do
         [[ -f "$f" ]] || continue
         name="$(basename "$f" .md)"
-        [[ "$name" == honcho-* ]] || continue
+        [[ "$name" == honcho || "$name" == honcho-* ]] || continue
         n=$((n+1))
     done
     printf '%d' "$n"
@@ -137,7 +137,7 @@ announce "Scenario 3: --enable-group vec-memory"
 HOME="$SANDBOX1" bash "$INSTALL" --yes --enable-group vec-memory > "$SANDBOX1/enable.out" 2>&1
 rc=$?
 assert_eq 0 "$rc" "enable-group exits 0"
-n_honcho="$(find "$SANDBOX1/.claude/skills" -maxdepth 1 -type l -name 'honcho-*' 2>/dev/null | wc -l | tr -d ' ')"
+n_honcho="$(find "$SANDBOX1/.claude/skills" -maxdepth 1 -type l \( -name 'honcho' -o -name 'honcho-*' \) 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$HONCHO_N" "$n_honcho" "honcho symlinks present"
 
 # ---- Scenario 4: uninstall-vendor -----------------------------------------
@@ -164,7 +164,7 @@ grep -q "conflict" "$SANDBOX/out" && pass "conflict mentioned in output" || fail
 announce "Scenario 6: policy variant — core picks the honcho-less file"
 SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > /dev/null 2>&1
-n_honcho_refs="$(grep -c 'honcho-recall\|honcho-remember\|honcho-manage' "$SANDBOX/.claude/CLAUDE.md" "$SANDBOX/.claude/dev-routes.md" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')"
+n_honcho_refs="$(grep -ci 'honcho' "$SANDBOX/.claude/CLAUDE.md" "$SANDBOX/.claude/dev-routes.md" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')"
 assert_eq 0 "$n_honcho_refs" "no honcho references in core-variant policy"
 n_route_refs="$(grep -c 'blueprint\|builder\|bailiff' "$SANDBOX/.claude/dev-routes.md" 2>/dev/null || echo 0)"
 assert_gt 0 "$n_route_refs" "dev-routes.md retains non-honcho content"
@@ -174,7 +174,7 @@ grep -q 'variant: core' "$SANDBOX/.claude/CLAUDE.md" && pass "header records var
 announce "Scenario 7: policy variant — vec-memory picks the honcho-aware file"
 SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core,vec-memory > /dev/null 2>&1
-n_full_honcho="$(grep -c 'honcho-recall\|honcho-remember\|honcho-manage' "$SANDBOX/.claude/CLAUDE.md" "$SANDBOX/.claude/dev-routes.md" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')"
+n_full_honcho="$(grep -ci 'honcho' "$SANDBOX/.claude/CLAUDE.md" "$SANDBOX/.claude/dev-routes.md" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')"
 assert_gt 0 "$n_full_honcho" "honcho references present in vec-memory-variant policy"
 grep -q 'variant: vec-memory' "$SANDBOX/.claude/CLAUDE.md" && pass "header records variant: vec-memory" || fail "no variant in header"
 
@@ -187,7 +187,7 @@ sleep 1
 HOME="$SANDBOX" bash "$INSTALL" --yes --enable-group vec-memory > /dev/null 2>&1
 ts2="$(head -1 "$SANDBOX/.claude/CLAUDE.md")"
 if [[ "$ts1" != "$ts2" ]]; then pass "policy header changed (variant/timestamp)"; else fail "header unchanged"; fi
-n_after="$(grep -c 'honcho-recall\|honcho-remember\|honcho-manage' "$SANDBOX/.claude/CLAUDE.md" "$SANDBOX/.claude/dev-routes.md" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')"
+n_after="$(grep -ci 'honcho' "$SANDBOX/.claude/CLAUDE.md" "$SANDBOX/.claude/dev-routes.md" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')"
 assert_gt 0 "$n_after" "honcho refs re-appeared after variant swap"
 grep -q 'variant: vec-memory' "$SANDBOX/.claude/CLAUDE.md" && pass "header now reports variant: vec-memory" || fail "variant did not swap"
 
@@ -226,7 +226,7 @@ assert_eq 0 "$rc" "install with --groups core,honcho exits 0"
 grep -qE '^\s*-\s+vec-memory\s*$' "$SANDBOX/.config/tacit-skills/installer.yaml" \
     && pass "config recorded as vec-memory" \
     || fail "config still records honcho"
-n_honcho="$(find "$SANDBOX/.claude/skills" -maxdepth 1 -type l -name 'honcho-*' 2>/dev/null | wc -l | tr -d ' ')"
+n_honcho="$(find "$SANDBOX/.claude/skills" -maxdepth 1 -type l \( -name 'honcho' -o -name 'honcho-*' \) 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$HONCHO_N" "$n_honcho" "honcho skills installed via legacy alias"
 grep -q 'variant: vec-memory' "$SANDBOX/.claude/CLAUDE.md" && pass "vec-memory variant picked" || fail "wrong variant"
 
@@ -295,22 +295,22 @@ rc=$?
 assert_eq 0 "$rc" "install exits 0"
 [[ ! -e "$SANDBOX/.claude/agents" ]] && pass "no agents dir created" || fail "agents dir created despite --no-agents"
 
-# ---- Scenario 20: agent group filter (core-only excludes honcho-*) -------
-announce "Scenario 20: agent group filter — core-only excludes honcho-*"
+# ---- Scenario 20: agent group filter (core-only excludes honcho) ---------
+announce "Scenario 20: agent group filter — core-only excludes honcho"
 SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > /dev/null 2>&1
 n_honcho_agents=0
 if [[ -d "$SANDBOX/.claude/agents" ]]; then
-    n_honcho_agents="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name 'honcho-*.md' | wc -l | tr -d ' ')"
+    n_honcho_agents="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f \( -name 'honcho.md' -o -name 'honcho-*.md' \) | wc -l | tr -d ' ')"
 fi
-assert_eq 0 "$n_honcho_agents" "no honcho-* agents in core-only"
+assert_eq 0 "$n_honcho_agents" "no honcho agents in core-only"
 
 # ---- Scenario 21: enable-group vec-memory pulls honcho agents -----------
 announce "Scenario 21: --enable-group vec-memory pulls honcho agents (if any)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --enable-group vec-memory > /dev/null 2>&1
 n_honcho_agents2=0
 if [[ -d "$SANDBOX/.claude/agents" ]]; then
-    n_honcho_agents2="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f -name 'honcho-*.md' | wc -l | tr -d ' ')"
+    n_honcho_agents2="$(find "$SANDBOX/.claude/agents" -maxdepth 1 -type f \( -name 'honcho.md' -o -name 'honcho-*.md' \) | wc -l | tr -d ' ')"
 fi
 assert_eq "$HONCHO_AGENTS_N" "$n_honcho_agents2" "honcho agents present after enable"
 
@@ -321,7 +321,7 @@ mkdir -p "$SANDBOX/.claude/agents"
 # Use the first core agent name to guarantee overlap.
 first_core_agent="$(ls "$REPO_ROOT/.agents"/*.md 2>/dev/null | while read -r f; do
     n="$(basename "$f" .md)"
-    [[ "$n" == honcho-* ]] || { printf '%s\n' "$n"; break; }
+    [[ "$n" == honcho || "$n" == honcho-* ]] || { printf '%s\n' "$n"; break; }
 done)"
 if [[ -z "$first_core_agent" ]]; then
     pass "no core agents in .agents/ — scenario N/A"

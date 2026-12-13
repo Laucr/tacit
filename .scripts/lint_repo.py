@@ -2,15 +2,14 @@
 """lint_repo.py — Mechanically enforce tacit repository invariants.
 
 Replaces prose authoring/maintenance rules from README.md and .policy/:
-1. Top-level layout: every non-dot top-level dir must have SKILL.md (except documented pack `bot_fleet`).
+1. Top-level layout: every non-dot top-level dir must have SKILL.md.
 2. SKILL.md frontmatter: valid YAML with non-empty name and description.
-3. No retired `Infisical` references in executable Python scripts under bot_fleet/.
-4. Secret scan via bailiff/scripts/common/check_secrets.js (excluding selftest fixtures).
-5. (--strict-docs) Doc & policy invariants:
+3. Secret scan via bailiff/scripts/common/check_secrets.js (excluding selftest fixtures).
+4. (--strict-docs) Doc & policy invariants:
    - .agents/*.md must NOT grant AskUserQuestion in tools: frontmatter.
    - .policy/core/ and .policy/vec-memory/ structural parity + core has 0 honcho refs.
    - Local markdown links resolve to existing files.
-   - Mermaid blocks in code-analyze/ obey flowchart-constraints.md.
+   - No dead `references/<file>.md` pointers inside SKILL.md or skill scripts.
 """
 from __future__ import annotations
 
@@ -21,7 +20,6 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-NESTED_PACKS = {"bot_fleet"}
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 
 
@@ -53,10 +51,6 @@ def check_layout() -> list[str]:
     for entry in sorted(REPO_ROOT.iterdir()):
         if not entry.is_dir() or entry.name.startswith("."):
             continue
-        if entry.name in NESTED_PACKS:
-            if not (entry / "README.md").is_file():
-                errs.append(f"nested pack {entry.name}/ missing README.md")
-            continue
         if not (entry / "SKILL.md").is_file():
             errs.append(f"non-dot top-level dir `{entry.name}/` missing SKILL.md (move tooling under a dot-dir)")
     return errs
@@ -64,21 +58,12 @@ def check_layout() -> list[str]:
 
 def check_skill_frontmatter() -> list[str]:
     errs: list[str] = []
-    for p in sorted(REPO_ROOT.glob("*/SKILL.md")) + sorted(REPO_ROOT.glob("bot_fleet/*/SKILL.md")):
+    for p in sorted(REPO_ROOT.glob("*/SKILL.md")):
         fm = parse_frontmatter(p)
         if not fm.get("name"):
             errs.append(f"{p.relative_to(REPO_ROOT)}: missing frontmatter `name`")
         if not fm.get("description"):
             errs.append(f"{p.relative_to(REPO_ROOT)}: missing frontmatter `description`")
-    return errs
-
-
-def check_no_infisical_in_code() -> list[str]:
-    errs: list[str] = []
-    for p in sorted((REPO_ROOT / "bot_fleet").rglob("*.py")):
-        txt = p.read_text(encoding="utf-8", errors="replace")
-        if re.search(r"infisical", txt, re.IGNORECASE):
-            errs.append(f"{p.relative_to(REPO_ROOT)}: contains retired Infisical reference in executable code")
     return errs
 
 
@@ -206,7 +191,6 @@ def main(argv: list[str] | None = None) -> int:
     errs: list[str] = []
     errs.extend(check_layout())
     errs.extend(check_skill_frontmatter())
-    errs.extend(check_no_infisical_in_code())
     errs.extend(check_secrets())
     if args.strict_docs:
         errs.extend(check_agent_wrappers())
