@@ -6,7 +6,7 @@
 
 ## 概览
 
-本仓库包含 **15 个独立技能**，旨在简化软件开发工作流。
+本仓库包含 **16 个独立技能**，旨在简化软件开发工作流。
 
 ### 上手与维护
 
@@ -18,6 +18,7 @@
 
 - **[blueprint](./blueprint/SKILL.md)** — 实现前设计工作流。探索代码库、起草 PRD、制定实施计划，坚持先设计后编码。
 - **[builder](./builder/SKILL.md)** — 按规格构建功能。接收 PRD 或实施计划并产出可运行代码。
+- **[ui-antislop](./ui-antislop/SKILL.md)** — 构建或改进前端界面，审查实际渲染效果，按用户选择修复并验证。可用 `/ui-antislop audit 结账流程`（Codex 中用 `$ui-antislop`）。
 - **[pivot](./pivot/SKILL.md)** — 处理中途需求变更。把变更记录到 `.claude/amendments/<slug>-r<N>.md`，就地修改 PRD 并提升版本号，同时将现有计划、构建报告和 bailiff 结论标记为过期。它补上了 SOP 所缺少的“第五个动词”。
 - **[code-analyze](./code-analyze/SKILL.md)** — 架构代码分析工具，支持项目/API/模块/函数级交互式范围选择、快速/深度模式、框架无关的发现流程，以及由 `tokei` 驱动的指标统计。报告输出到 `.claude/analyses/`。**前置依赖：** `tokei`（[安装说明](https://github.com/XAMPPRocky/tokei#installation)）。
 
@@ -248,7 +249,7 @@ python .scripts/migrate-configs.py --check    # 若已完成迁移则返回 0
 6. **记录路径。** 每个持久化配置的技能都必须在其 `SKILL.md` 的 Setup 章节中注明准确路径，并在 README 的“配置/当前已注册”列表中同步更新。
 7. **配置文件不得包含密钥。** Token、密码、API Key 等必须放在环境变量中，或通过用户管理的 `auth.env_file` 引用。`~/.config/tacit-skills/` 下的 YAML/JSON 应当可以安全备份到个人 Git 仓库而不泄露凭据。
 
-无需持久化任何内容的技能（大多数技能，包括 `pivot`、`bailiff`、`blueprint`、`builder`、`charter`、`code-analyze`、`distill`、`inquest`、`json-to-schema`、`ladder`、`plumb`、`scout` 和 `warmup`）不应在 `~/.config/tacit-skills/` 下创建文件。能保持无状态时就保持无状态。
+无需持久化任何内容的技能（大多数技能，包括 `pivot`、`bailiff`、`blueprint`、`builder`、`charter`、`code-analyze`、`distill`、`inquest`、`json-to-schema`、`ladder`、`plumb`、`scout`、`ui-antislop` 和 `warmup`）不应在 `~/.config/tacit-skills/` 下创建文件。能保持无状态时就保持无状态。
 
 ## 仓库布局
 

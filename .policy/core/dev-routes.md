@@ -8,6 +8,7 @@ Maps task types to **tacit-skills** under [`CLAUDE.md`](./CLAUDE.md).
 |---|---|---|
 | First time on a repo | `warmup` | Extract conventions into `.claude/rules/` + `current.md`. |
 | New feature | `blueprint` → `builder` → `bailiff` (→ `herald`) | Run `plumb` pre-flight on in-flight work; use `charter/scripts/ledger.py` inside the loop. |
+| Build, refine, or audit a frontend UI | `ui-antislop` | Apply the checklist within scope. Audit read-only and implement only selected fixes. |
 | Mid-flight spec change | `plumb` → `pivot` | Bumps PRD, logs `.claude/amendments/<slug>-r<N>.md`, marks downstream stale. |
 | Verify existing code | `bailiff` (→ `herald`) | Supports subagent transport via `.agents/bailiff.md`. |
 | Post-deploy failure / bailiff triage | `inquest` | Smoke mode (3-way diff) or triage mode (scoped fixes + status flip). Supports `.agents/inquest.md`. |

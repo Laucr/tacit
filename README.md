@@ -6,7 +6,7 @@ A cohesive toolkit of AI-powered skills—and their companion app bundles—for 
 
 ## Overview
 
-This repository contains **15 independent skills** designed to streamline software development workflows.
+This repository contains **16 independent skills** designed to streamline software development workflows.
 
 ### Onboarding & Maintenance
 - **[warmup](./warmup/SKILL.md)** — Codebase onboarding. Explore repo structure, extract Go conventions, and distill them into a Claude-compatible development rule file.
@@ -16,6 +16,7 @@ This repository contains **15 independent skills** designed to streamline softwa
 ### Design & Implementation
 - **[blueprint](./blueprint/SKILL.md)** — Pre-implementation design workflow. Explore codebase, draft PRDs, create implementation plans—design-first approach before coding.
 - **[builder](./builder/SKILL.md)** — Build features from specifications. Takes PRDs or implementation plans and produces working code.
+- **[ui-antislop](./ui-antislop/SKILL.md)** — Build or refine frontend interfaces, audit rendered screens, and verify selected fixes. Try `/ui-antislop audit the checkout flow` (`$ui-antislop` in Codex).
 - **[pivot](./pivot/SKILL.md)** — Handle a mid-flight requirements pivot. Captures the change in `.claude/amendments/<slug>-r<N>.md`, edits the PRD in place with a version bump, and marks the existing plan / build report / bailiff verdict as stale. The "fifth verb" the SOP was missing.
 - **[code-analyze](./code-analyze/SKILL.md)** — Architectural code analysis tool with interactive scoping (project/API/module/function levels), quick/deep depth modes, framework-neutral discovery, and `tokei`-powered metrics. Reports output to `.claude/analyses/`. **Prerequisite:** `tokei` ([install](https://github.com/XAMPPRocky/tokei#installation)).
 
@@ -241,7 +242,7 @@ Constraints every new skill must follow if it needs to **persist anything in the
 6. **Document the path.** Every skill that persists config must mention the exact path in its `SKILL.md` Setup section, and the README's "Configuration / Currently registered" list must be updated in the same change.
 7. **No secrets in the config file.** Tokens, passwords, API keys, etc. belong in env vars (or a user-managed `auth.env_file` reference); the YAML/JSON in `~/.config/tacit-skills/` should be safe to back up to a personal git repo without leaking credentials.
 
-A skill that does not need to persist anything (most of them — `pivot`, `bailiff`, `blueprint`, `builder`, `charter`, `code-analyze`, `distill`, `inquest`, `json-to-schema`, `ladder`, `plumb`, `scout`, `warmup`) should not create any file under `~/.config/tacit-skills/`. Stay stateless when you can.
+A skill that does not need to persist anything (most of them — `pivot`, `bailiff`, `blueprint`, `builder`, `charter`, `code-analyze`, `distill`, `inquest`, `json-to-schema`, `ladder`, `plumb`, `scout`, `ui-antislop`, `warmup`) should not create any file under `~/.config/tacit-skills/`. Stay stateless when you can.
 
 ## Repository layout
 
