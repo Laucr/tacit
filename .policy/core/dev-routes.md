@@ -13,6 +13,7 @@ Maps task types to **tacit-skills** under [`CLAUDE.md`](./CLAUDE.md).
 | Post-deploy failure / bailiff triage | `inquest` | Smoke mode (3-way diff) or triage mode (scoped fixes + status flip). Supports `.agents/inquest.md`. |
 | Codebase drift sync | `scout` → (user review) → `charter` | Only `charter` mutates `.claude/rules/` and `current.md`. |
 | Architecture doc | `code-analyze` (→ `herald`) | Outputs `.claude/analyses/YYYYMMDD_<level>_<target>.md`. |
+| Learn from prerequisites | `ladder` | Use on request (`/ladder <question>`) or when a missing prerequisite clearly blocks understanding. |
 | Derive JSON Schema | `json-to-schema` | Runs `generate_schema.js` + `validate_schema.js`. |
 | Periodic retrospective | `distill` | Downstream-only rollup of `.claude/reports/*bailiff*.md`. |
 

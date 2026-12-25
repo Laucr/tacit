@@ -9,6 +9,7 @@
 #   bash -x .scripts/test-install.sh   # debug mode
 
 set -uo pipefail
+unset CODEX_HOME  # Keep inherited Codex paths out of the temporary homes.
 IFS=$'\n\t'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -359,6 +360,79 @@ rc=$?
 assert_eq 0 "$rc" "rerun exits 0"
 n_after="$(find "$CUSTOM_AGENTS" -maxdepth 1 -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$CORE_AGENTS_N" "$n_after" "rerun leaves same agent count"
+
+announce "Scenario 24: native policies and route tables"
+SANDBOX="$(mktemp -d)"
+HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude,codex,agy --groups core > "$SANDBOX/out" 2>&1
+assert_eq 0 "$?" "three-vendor install"
+for file in CLAUDE.md dev-routes.md; do
+    tail -n +2 "$SANDBOX/.claude/$file" | cmp -s - "$REPO_ROOT/.policy/core/$file" \
+        && pass "Claude $file unchanged" || fail "Claude $file changed"
+done
+for pair in .codex/AGENTS.md .gemini/GEMINI.md; do
+    policy="$SANDBOX/$pair"
+    routes="${policy%/*}/dev-routes.md"
+    grep -Fq "(./${pair#*/})" "$routes" && pass "$pair backlink" || fail "wrong backlink in $routes"
+    sed -n '/^## Route table/,$p' "$routes" | cmp -s - <(sed -n '/^## Route table/,$p' "$policy") \
+        && grep -q '`ladder`' "$policy" && pass "$pair embeds routes" || fail "$pair missing routes"
+    if grep -E 'CLAUDE\.md|\.agents/|honcho' "$policy" "$routes" || [[ -e "${policy%/*}/CLAUDE.md" ]]; then
+        fail "foreign routes in core $pair"
+    else
+        pass "$pair uses core routes without Claude wrappers"
+    fi
+done
+grep -Fq '$ladder ' "$SANDBOX/.codex/AGENTS.md" && pass "Codex invocation" || fail "missing Codex invocation"
+grep -Fq '/ladder ' "$SANDBOX/.gemini/GEMINI.md" && [[ -f "$SANDBOX/.gemini/config/skills/ladder/SKILL.md" ]] \
+    && pass "agy skill and invocation" || fail "missing agy skill or invocation"
+HOME="$SANDBOX" bash "$INSTALL" --check > /dev/null 2>&1
+assert_eq 0 "$?" "native policies in sync"
+HOME="$SANDBOX" bash "$INSTALL" --yes --enable-group vec-memory > /dev/null 2>&1
+for file in "$SANDBOX"/{.codex/AGENTS.md,.gemini/GEMINI.md,.codex/dev-routes.md,.gemini/dev-routes.md}; do
+    grep -q '`honcho`' "$file" && pass "$file switches to vec-memory" || fail "no memory route in $file"
+done
+HOME="$SANDBOX" bash "$INSTALL" --uninstall-vendor codex > /dev/null 2>&1
+[[ ! -e "$SANDBOX/.codex/AGENTS.md" && ! -e "$SANDBOX/.codex/dev-routes.md" && -f "$SANDBOX/.gemini/GEMINI.md" ]] \
+    && pass "Codex removal isolated" || fail "incorrect Codex removal"
+HOME="$SANDBOX" bash "$INSTALL" --yes > /dev/null 2>&1
+[[ ! -e "$SANDBOX/.codex/agents" ]] && pass "remaining vendors keep wrapper paths" || fail "Codex agents recreated"
+HOME="$SANDBOX" bash "$INSTALL" --uninstall-vendor antigravity > /dev/null 2>&1
+[[ ! -e "$SANDBOX/.gemini/GEMINI.md" && ! -e "$SANDBOX/.gemini/dev-routes.md" && -f "$SANDBOX/.claude/CLAUDE.md" ]] \
+    && pass "Antigravity alias removal isolated" || fail "incorrect agy removal"
+
+announce "Scenario 25: legacy Codex policy migration and conflict safety"
+SANDBOX="$(mktemp -d)"
+ROOT="$SANDBOX/custom codex"
+HOME="$SANDBOX" CODEX_HOME="$ROOT" bash "$INSTALL" --yes --wired codex --groups core > /dev/null 2>&1
+mv "$ROOT/AGENTS.md" "$ROOT/CLAUDE.md"
+HOME="$SANDBOX" bash "$INSTALL" --check > "$SANDBOX/check" 2>&1
+assert_eq 1 "$?" "missing policy detected"
+echo 'personal rules' > "$ROOT/AGENTS.md"
+HOME="$SANDBOX" bash "$INSTALL" --yes > /dev/null 2>&1
+assert_eq 3 "$?" "foreign AGENTS.md blocks migration"
+[[ -f "$ROOT/CLAUDE.md" ]] && grep -qx 'personal rules' "$ROOT/AGENTS.md" \
+    && pass "both policies retained" || fail "conflict lost policy"
+HOME="$SANDBOX" bash "$INSTALL" --yes --force > /dev/null 2>&1
+[[ ! -e "$ROOT/CLAUDE.md" ]] && grep -q '`ladder`' "$ROOT/AGENTS.md" && grep -qx 'personal rules' "$ROOT/AGENTS.md.tacit-backup."* \
+    && pass "migration backs up foreign policy" || fail "migration or backup failed"
+echo 'unrelated' > "$ROOT/CLAUDE.md"
+echo 'stale' >> "$ROOT/dev-routes.md"
+HOME="$SANDBOX" bash "$INSTALL" --check > /dev/null 2>&1
+assert_eq 1 "$?" "stale routes detected"
+HOME="$SANDBOX" bash "$INSTALL" --yes > /dev/null 2>&1
+HOME="$SANDBOX" bash "$INSTALL" --check > /dev/null 2>&1
+assert_eq 0 "$?" "rerun restores routes"
+HOME="$SANDBOX" bash "$INSTALL" --uninstall > /dev/null 2>&1
+grep -qx 'unrelated' "$ROOT/CLAUDE.md" && pass "foreign CLAUDE.md retained" || fail "foreign CLAUDE.md lost"
+
+announce "Scenario 26: vendor policy overrides"
+SANDBOX="$(mktemp -d)"
+HOME="$SANDBOX" bash "$INSTALL" --yes --wired antigravity,codex --policy-dir "agy=$SANDBOX/rules" \
+    --policy-dir codex= --groups core > /dev/null 2>&1
+HOME="$SANDBOX" bash "$INSTALL" --yes --wired agy,codex > /dev/null 2>&1
+[[ -f "$SANDBOX/rules/GEMINI.md" && -f "$SANDBOX/rules/dev-routes.md" && ! -e "$SANDBOX/.gemini/GEMINI.md" ]] \
+    && pass "custom policy path retained" || fail "custom policy path lost"
+[[ ! -e "$SANDBOX/.codex/AGENTS.md" && ! -e "$SANDBOX/.codex/dev-routes.md" ]] \
+    && pass "empty policy override retained" || fail "empty policy override lost"
 
 # ---- summary --------------------------------------------------------------
 printf '\n========================================\n'

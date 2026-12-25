@@ -2,7 +2,7 @@
 # tacit-skills / install.sh
 #
 # Wire this repo's skills into one or more coding-CLI vendor directories, and
-# install group-filtered policy files (CLAUDE.md, dev-routes.md) into each
+# install group-filtered instructions and dev-routes.md into each
 # vendor's policy root. Interactive by default; every prompt has a flag for
 # CI use. Idempotent: reruns are the upgrade path.
 #
@@ -12,7 +12,7 @@
 #   bash .scripts/install.sh --dry-run                # show planned actions, no writes
 #   bash .scripts/install.sh --yes                    # accept all prompt defaults
 #   bash .scripts/install.sh --reconfigure            # re-run wiring/groups prompts
-#   bash .scripts/install.sh --wired NAME[,NAME]      # non-interactive vendor selection
+#   bash .scripts/install.sh --wired NAME[,NAME]      # select claude, codex, agy (antigravity), or custom
 #   bash .scripts/install.sh --add-vendor NAME=PATH   # add custom vendor (repeatable)
 #   bash .scripts/install.sh --policy-dir NAME=PATH   # override policy_dir (repeatable, empty = skip)
 #   bash .scripts/install.sh --agents-dir NAME=PATH   # override agents_dir (repeatable, empty = skip)
@@ -44,7 +44,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(git -C "$SCRIPT_DIR/.." rev-parse --show-toplevel 2>/dev/null || true)"
 [[ -z "$REPO_ROOT" ]] && { printf 'install: run from a tacit-skills clone (git repo required)\n' >&2; exit 1; }
 
-for bin in git ln readlink cp rm mkdir date awk sed sort; do
+for bin in git ln readlink cp rm mkdir date awk sed sort cmp tail; do
     command -v "$bin" >/dev/null 2>&1 || { printf 'install: missing required binary: %s\n' "$bin" >&2; exit 1; }
 done
 
@@ -56,23 +56,41 @@ CFG_HEADER="# tacit-skills installer.yaml v1"
 LOG_DIR_DEFAULT="$HOME/.local/state/tacit-skills"
 LOG_DEFAULT="$LOG_DIR_DEFAULT/install.log"
 POLICY_HEADER_PREFIX="<!-- tacit-skills policy v1"
-POLICY_FILES=(CLAUDE.md dev-routes.md)
+CODEX_ROOT="${CODEX_HOME:-$HOME/.codex}"
 AGENT_MARKER_PREFIX="<!-- tacit-skills agent v1"
 
 # Built-in vendor defaults: name -> skills path / policy dir / agents dir
 declare -A DEFAULT_VENDOR_SKILLS=(
     [claude]="$HOME/.claude/skills"
-    [codex]="$HOME/.codex/skills"
+    [codex]="$CODEX_ROOT/skills"
+    [agy]="$HOME/.gemini/config/skills"
 )
 declare -A DEFAULT_VENDOR_POLICY=(
     [claude]="$HOME/.claude"
-    [codex]="$HOME/.codex"
+    [codex]="$CODEX_ROOT"
+    [agy]="$HOME/.gemini"
 )
 declare -A DEFAULT_VENDOR_AGENTS=(
     [claude]="$HOME/.claude/agents"
-    [codex]="$HOME/.codex/agents"
+    [codex]="$CODEX_ROOT/agents"
+    [agy]=""  # Claude wrappers are not native Antigravity agents.
 )
-DEFAULT_VENDOR_ORDER=(claude codex)
+DEFAULT_VENDOR_ORDER=(claude codex agy)
+
+vendor_name() {
+    case "$1" in
+        antigravity) printf 'agy' ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+policy_entry() {
+    case "$1" in
+        codex) printf 'AGENTS.md' ;;
+        agy)   printf 'GEMINI.md' ;;
+        *)     printf 'CLAUDE.md' ;;
+    esac
+}
 
 # ---- utilities -------------------------------------------------------------
 
@@ -361,7 +379,7 @@ read_config() {
         if (( in_wired )); then
             if [[ "$line" =~ ^\ *-\ name:\ (.+)$ ]]; then
                 flush_vendor
-                cur_name="${BASH_REMATCH[1]}"
+                cur_name="$(vendor_name "${BASH_REMATCH[1]}")"
             elif [[ "$line" =~ ^\ +path:\ (.+)$ ]]; then
                 cur_path="${BASH_REMATCH[1]}"
             elif [[ "$line" =~ ^\ +policy_dir:\ (.*)$ ]]; then
@@ -457,16 +475,45 @@ check_migrator() {
 
 # ---- policy writer ---------------------------------------------------------
 
-# Write one policy file to the target with header + timestamp. The policy
-# source is picked from the variant directory (.policy/<variant>/<file>) and
-# copied verbatim — no filtering, no sentinels.
-# Args: <src-file> <dst-file> <variant>
+is_our_policy_file() {
+    [[ -f "$1" && ! -L "$1" ]] && head -1 "$1" | grep -q "^$POLICY_HEADER_PREFIX "
+}
+
+# Keep one source per group. Embed routes in native instructions because a
+# Markdown link alone does not load the table into the agent's context.
+render_policy() {
+    local vendor="$1" variant="$2" file="$3" entry
+    local dir="$REPO_ROOT/.policy/$variant" inline=0
+    entry="$(policy_entry "$vendor")"
+    if [[ "$entry" == CLAUDE.md ]]; then
+        cat "$dir/$file"
+        return
+    fi
+
+    if [[ "$file" == "$entry" ]]; then
+        inline=1
+        sed "1s/claude\.md/$entry/" "$dir/CLAUDE.md" || return 1
+        printf '\nUse the installed skills directly. Resolve skill scripts from the installed skill directory and keep shared `.claude/` artifacts in the project.\n\n'
+    fi
+    awk -v entry="$entry" -v inline="$inline" '
+        inline && /^## Route table/ { started=1 }
+        inline && !started { next }
+        {
+            gsub(/CLAUDE\.md/, entry)
+            sub(/Supports subagent transport via `\.agents\/bailiff\.md`\./, "Run the bailiff skill directly.")
+            sub(/ Supports `\.agents\/inquest\.md`\./, "")
+            if (entry == "AGENTS.md") gsub(/\/ladder /, "$ladder ")
+            print
+        }
+    ' "$dir/dev-routes.md"
+}
+
 write_policy_file() {
-    local src="$1" dst="$2" variant="$3"
+    local vendor="$1" variant="$2" dst="$3"
     local tmp="$dst.tmp.$$"
     {
-        printf '%s | variant: %s | generated: %s -->\n' "$POLICY_HEADER_PREFIX" "$variant" "$(iso8601_now)"
-        cat "$src"
+        printf '%s | variant: %s | generated: %s -->\n' "$POLICY_HEADER_PREFIX" "$variant" "$(iso8601_now)" &&
+        render_policy "$vendor" "$variant" "${dst##*/}"
     } > "$tmp" || { rm -f "$tmp"; return 1; }
     mv "$tmp" "$dst"
 }
@@ -516,7 +563,7 @@ is_our_agent_file() {
 #
 # Plan is stored as bash arrays of records, one index per action:
 #   PLAN_OP[i]       add | keep | prune | conflict
-#                    | policy_add | policy_keep | policy_conflict
+#                    | policy_add | policy_keep | policy_conflict | policy_prune
 #                    | agent_add | agent_keep | agent_conflict | agent_prune
 #   PLAN_VENDOR[i]   vendor name
 #   PLAN_SKILL[i]    skill name (or POLICY/<file>, AGENT/<name>)
@@ -549,6 +596,8 @@ build_plan() {
         fi
     done
 
+    local variant; variant="$(policy_variant)"
+    local -A policy_owners=()
     # For each vendor, plan actions.
     local i
     for (( i=0; i<${#CFG_VENDORS_NAME[@]}; i++ )); do
@@ -610,19 +659,35 @@ build_plan() {
         local policy_dir="${CFG_VENDORS_POLICY[$i]:-}"
         if [[ -n "$policy_dir" && $DO_NO_POLICY -eq 0 ]]; then
             local pdir; pdir="$(expand_path "$policy_dir")"
-            local pf
-            for pf in "${POLICY_FILES[@]}"; do
-                local ptarget="$pdir/$pf"
-                if [[ -f "$ptarget" ]]; then
-                    if head -1 "$ptarget" 2>/dev/null | grep -q "^$POLICY_HEADER_PREFIX"; then
-                        plan_add policy_add "$vname" "POLICY/$pf" "$ptarget"    # always re-emit (timestamp)
+            local policy_name pf ptarget
+            policy_name="$(policy_entry "$vname")"
+            # Each vendor owns a distinct dev-routes.md with a native backlink.
+            if [[ -n "${policy_owners[$pdir]:-}" && "${policy_owners[$pdir]}" != "$policy_name" ]]; then
+                die "conflicting policy targets ${policy_owners[$pdir]} and $policy_name in $pdir"
+            fi
+            policy_owners[$pdir]="$policy_name"
+            if [[ "$vname" == codex && -s "$pdir/AGENTS.override.md" ]]; then
+                warn "$pdir/AGENTS.override.md takes precedence over AGENTS.md"
+            fi
+            for pf in "$policy_name" dev-routes.md; do
+                ptarget="$pdir/$pf"
+                if is_our_policy_file "$ptarget"; then
+                    if (( DO_CHECK )) && grep -q "^$POLICY_HEADER_PREFIX | variant: $variant |" "$ptarget" &&
+                       cmp -s <(tail -n +2 "$ptarget") <(render_policy "$vname" "$variant" "$pf"); then
+                        plan_add policy_keep "$vname" "POLICY/$pf" "$ptarget"
                     else
-                        plan_add policy_conflict "$vname" "POLICY/$pf" "$ptarget"
+                        plan_add policy_add "$vname" "POLICY/$pf" "$ptarget"
                     fi
+                elif [[ -e "$ptarget" || -L "$ptarget" ]]; then
+                    plan_add policy_conflict "$vname" "POLICY/$pf" "$ptarget"
                 else
                     plan_add policy_add "$vname" "POLICY/$pf" "$ptarget"
                 fi
             done
+            # Retire the previous managed name only after its replacement succeeds.
+            if [[ "$policy_name" != CLAUDE.md ]] && is_our_policy_file "$pdir/CLAUDE.md"; then
+                plan_add policy_prune "$vname" POLICY/CLAUDE.md "$pdir/CLAUDE.md"
+            fi
         fi
 
         # Agent actions. Agent wrappers install into agents_dir, gated on the
@@ -711,6 +776,7 @@ print_plan() {
             prune)            marker='- prune   '; c="$c_prune" ;;
             conflict)         marker='! conflict'; c="$c_conflict" ;;
             policy_add)       marker='+ policy  '; c="$c_add" ;;
+            policy_prune)     marker='- policy  '; c="$c_prune" ;;
             policy_keep)      marker='= policy  '; c="$c_keep" ;;
             policy_conflict)  marker='! policy!!'; c="$c_conflict" ;;
             agent_add)        marker='+ agent   '; c="$c_add" ;;
@@ -727,6 +793,16 @@ print_plan() {
 # Execute the plan.
 execute_plan() {
     local added=0 pruned=0 conflicts=0 policy_written=0 agents_written=0 agents_pruned=0 backups=()
+    # Avoid activating an incomplete route/policy pair or migrating just one file.
+    if (( ! DO_FORCE )); then
+        local planned
+        for planned in "${PLAN_OP[@]}"; do
+            if [[ "$planned" == policy_conflict ]]; then
+                warn "policy conflict — no changes made. Use --no-policy to skip or --force to back up and replace."
+                return 3
+            fi
+        done
+    fi
     local i
     for (( i=0; i<${#PLAN_OP[@]}; i++ )); do
         local op="${PLAN_OP[$i]}"
@@ -775,36 +851,19 @@ execute_plan() {
                     conflicts=$((conflicts+1))
                 fi
                 ;;
-            policy_add)
-                # sname is "POLICY/<file>"
-                local pf="${sname#POLICY/}"
-                local variant; variant="$(policy_variant)"
-                local src="$REPO_ROOT/.policy/$variant/$pf"
-                if [[ ! -f "$src" ]]; then
-                    warn "policy source missing: $src (skipping)"
-                    continue
+            policy_add|policy_conflict)
+                if [[ "$op" == policy_conflict ]]; then
+                    local bak2="$target.tacit-backup.$(date +%s)"
+                    mv "$target" "$bak2" || die "policy backup failed for $target"
+                    backups+=("$bak2")
+                    warn "backed up foreign policy $target -> $bak2"
                 fi
                 mkdir -p "$(dirname "$target")"
-                if write_policy_file "$src" "$target" "$variant"; then
-                    policy_written=$((policy_written+1))
-                else
-                    die "policy write failed for $src"
-                fi
+                write_policy_file "$vname" "$(policy_variant)" "$target" || die "policy write failed for $target"
+                policy_written=$((policy_written+1))
                 ;;
-            policy_conflict)
-                if (( DO_FORCE )); then
-                    local bak2="$target.tacit-backup.$(date +%s)"
-                    mv "$target" "$bak2"
-                    backups+=("$bak2")
-                    local pf2="${sname#POLICY/}"
-                    local variant2; variant2="$(policy_variant)"
-                    local src2="$REPO_ROOT/.policy/$variant2/$pf2"
-                    write_policy_file "$src2" "$target" "$variant2"
-                    policy_written=$((policy_written+1))
-                    warn "backed up foreign policy $target -> $bak2"
-                else
-                    conflicts=$((conflicts+1))
-                fi
+            policy_prune)
+                if is_our_policy_file "$target"; then rm -f "$target"; fi
                 ;;
             agent_add)
                 # sname is "AGENT/<name>"
@@ -858,13 +917,10 @@ prune_policy_for_vendor() {
     local policy_dir="${CFG_VENDORS_POLICY[$idx]:-}"
     [[ -z "$policy_dir" ]] && return 0
     local pdir; pdir="$(expand_path "$policy_dir")"
-    local pf
-    for pf in "${POLICY_FILES[@]}"; do
-        local pt="$pdir/$pf"
-        [[ -f "$pt" ]] || continue
-        if head -1 "$pt" 2>/dev/null | grep -q "^$POLICY_HEADER_PREFIX"; then
-            rm -f "$pt"
-        fi
+    local pf entry
+    entry="$(policy_entry "${CFG_VENDORS_NAME[$idx]}")"
+    for pf in "$entry" dev-routes.md CLAUDE.md; do
+        if is_our_policy_file "$pdir/$pf"; then rm -f "$pdir/$pf"; fi
     done
 }
 
@@ -937,10 +993,11 @@ prompt_vendors() {
         if [[ -n "${idx_by_name[$n]:-}" ]]; then
             local ci="${idx_by_name[$n]}"
             [[ -n "$p" ]] && cand_path[$ci]="$p"
-            [[ -n "$pol" ]] && cand_policy[$ci]="$pol"
+            [[ "$pol" != "__unset__" ]] && cand_policy[$ci]="$pol"
             [[ "$ag" != "__unset__" ]] && cand_agents[$ci]="$ag"
             return
         fi
+        [[ "$pol" == "__unset__" ]] && pol=""
         cand_name+=("$n"); cand_path+=("$p"); cand_policy+=("$pol")
         cand_agents+=("$ag")
         idx_by_name[$n]=$((${#cand_name[@]}-1))
@@ -949,7 +1006,7 @@ prompt_vendors() {
     # Built-in defaults.
     local d
     for d in "${DEFAULT_VENDOR_ORDER[@]}"; do
-        add_cand "$d" "${DEFAULT_VENDOR_SKILLS[$d]}" "${DEFAULT_VENDOR_POLICY[$d]}" "${DEFAULT_VENDOR_AGENTS[$d]:-__unset__}"
+        add_cand "$d" "${DEFAULT_VENDOR_SKILLS[$d]}" "${DEFAULT_VENDOR_POLICY[$d]}" "${DEFAULT_VENDOR_AGENTS[$d]-__unset__}"
     done
     # Existing config vendors.
     local i
@@ -962,13 +1019,13 @@ prompt_vendors() {
     for pair in "${CLI_ADD_VENDORS[@]:-}"; do
         [[ -z "$pair" ]] && continue
         [[ "$pair" =~ ^([A-Za-z0-9_-]+)=(.+)$ ]] || die "--add-vendor value must be NAME=PATH (got: $pair)"
-        add_cand "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "" "__unset__"
+        add_cand "$(vendor_name "${BASH_REMATCH[1]}")" "${BASH_REMATCH[2]}" "__unset__" "__unset__"
     done
     # --policy-dir overrides.
     for pair in "${CLI_POLICY_DIRS[@]:-}"; do
         [[ -z "$pair" ]] && continue
         [[ "$pair" =~ ^([A-Za-z0-9_-]+)=(.*)$ ]] || die "--policy-dir value must be NAME=PATH (got: $pair)"
-        local n="${BASH_REMATCH[1]}"
+        local n; n="$(vendor_name "${BASH_REMATCH[1]}")"
         local p="${BASH_REMATCH[2]}"
         if [[ -z "${idx_by_name[$n]:-}" ]]; then
             die "--policy-dir references unknown vendor '$n'"
@@ -979,7 +1036,7 @@ prompt_vendors() {
     for pair in "${CLI_AGENTS_DIRS[@]:-}"; do
         [[ -z "$pair" ]] && continue
         [[ "$pair" =~ ^([A-Za-z0-9_-]+)=(.*)$ ]] || die "--agents-dir value must be NAME=PATH (got: $pair)"
-        local n="${BASH_REMATCH[1]}"
+        local n; n="$(vendor_name "${BASH_REMATCH[1]}")"
         local p="${BASH_REMATCH[2]}"
         if [[ -z "${idx_by_name[$n]:-}" ]]; then
             die "--agents-dir references unknown vendor '$n'"
@@ -995,7 +1052,7 @@ prompt_vendors() {
         local x rest="$CLI_WIRED"
         while [[ -n "$rest" ]]; do
             x="${rest%%,*}"
-            picks[$x]=1
+            picks[$(vendor_name "$x")]=1
             if [[ "$rest" == "$x" ]]; then rest=""; else rest="${rest#*,}"; fi
         done
         for (( i=0; i<${#cand_name[@]}; i++ )); do
@@ -1043,6 +1100,7 @@ prompt_vendors() {
             printf '    Vendor name: '; local nn; read -r nn
             printf '    Skills path: '; local pp; read -r pp
             if [[ -z "$nn" || -z "$pp" ]]; then warn "empty name/path, aborting add"; continue; fi
+            nn="$(vendor_name "$nn")"
             if [[ -n "${idx_by_name[$nn]:-}" ]]; then warn "vendor '$nn' already exists"; continue; fi
             add_cand "$nn" "$pp" "" "__unset__"
             checked+=("1")
@@ -1061,9 +1119,7 @@ prompt_vendors() {
     for (( i=0; i<${#cand_name[@]}; i++ )); do
         if [[ "${checked[$i]}" == "1" && -z "${cand_policy[$i]}" ]]; then
             local n="${cand_name[$i]}"
-            if [[ -n "${DEFAULT_VENDOR_POLICY[$n]:-}" ]]; then
-                cand_policy[$i]="${DEFAULT_VENDOR_POLICY[$n]}"
-            else
+            if [[ -z "${DEFAULT_VENDOR_POLICY[$n]:-}" ]]; then
                 printf '  Policy dir for %s (blank to skip): ' "$n"
                 local pd; read -r pd
                 cand_policy[$i]="$pd"
@@ -1106,10 +1162,6 @@ finalize_vendors() {
             CFG_VENDORS_NAME+=("${_n[$i]}")
             CFG_VENDORS_PATH+=("${_p[$i]}")
             local pol="${_pol[$i]:-}"
-            # If policy_dir empty and it's a known-default vendor, apply default.
-            if [[ -z "$pol" && -n "${DEFAULT_VENDOR_POLICY[${_n[$i]}]:-}" ]]; then
-                pol="${DEFAULT_VENDOR_POLICY[${_n[$i]}]}"
-            fi
             CFG_VENDORS_POLICY+=("$pol")
             # Resolve agents_dir. If still unset here, fall back to default or <policy>/agents.
             local ag="${_ag[$i]}"
@@ -1216,7 +1268,7 @@ do_check() {
         case "${PLAN_OP[$i]}" in
             add|prune)          skill_diffs=$((skill_diffs+1)) ;;
             conflict)           conflicts=$((conflicts+1)) ;;
-            policy_add)         policy_diffs=$((policy_diffs+1)) ;;    # always re-emitted for timestamp
+            policy_add|policy_prune) policy_diffs=$((policy_diffs+1)) ;;
             policy_conflict)    conflicts=$((conflicts+1)) ;;
             agent_add)          agent_diffs=$((agent_diffs+1)) ;;       # always re-emitted (timestamp)
             agent_prune)        agent_prunes=$((agent_prunes+1)) ;;
@@ -1242,7 +1294,8 @@ do_check() {
         out_of_sync=1
     fi
     if (( policy_diffs > 0 )); then
-        info "policy files: $policy_diffs would be re-emitted (timestamp refresh)"
+        info "policy drift: $policy_diffs file(s) to update or prune — rerun to sync"
+        out_of_sync=1
     fi
     if (( agent_diffs > 0 )); then
         info "agent wrappers: $agent_diffs would be re-emitted (timestamp refresh)"
@@ -1288,7 +1341,7 @@ do_uninstall() {
 do_uninstall_vendor() {
     read_config
     if (( ! CFG_LOADED )); then die "no installer.yaml"; fi
-    local target="$UNINSTALL_VENDOR"
+    local target; target="$(vendor_name "$UNINSTALL_VENDOR")"
     local found=-1 i
     for (( i=0; i<${#CFG_VENDORS_NAME[@]}; i++ )); do
         if [[ "${CFG_VENDORS_NAME[$i]}" == "$target" ]]; then found=$i; break; fi
@@ -1299,15 +1352,17 @@ do_uninstall_vendor() {
 
     if (( ! DO_DRY_RUN )); then
         # Rebuild CFG_VENDORS_* without the removed one.
-        local -a nn=() pp=() pol=()
+        local -a nn=() pp=() pol=() ag=()
         for (( i=0; i<${#CFG_VENDORS_NAME[@]}; i++ )); do
             if [[ $i -ne $found ]]; then
                 nn+=("${CFG_VENDORS_NAME[$i]}")
                 pp+=("${CFG_VENDORS_PATH[$i]}")
                 pol+=("${CFG_VENDORS_POLICY[$i]:-}")
+                ag+=("${CFG_VENDORS_AGENTS[$i]:-}")
             fi
         done
-        CFG_VENDORS_NAME=("${nn[@]}"); CFG_VENDORS_PATH=("${pp[@]}"); CFG_VENDORS_POLICY=("${pol[@]}")
+        CFG_VENDORS_NAME=("${nn[@]}"); CFG_VENDORS_PATH=("${pp[@]}")
+        CFG_VENDORS_POLICY=("${pol[@]}"); CFG_VENDORS_AGENTS=("${ag[@]}")
         CFG_VERSION="$(current_version)"; CFG_REPO="$REPO_ROOT"
         [[ -z "$CFG_MODE" ]] && CFG_MODE="symlink"
         write_config

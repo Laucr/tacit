@@ -6,7 +6,7 @@
 
 ## 概览
 
-本仓库包含 **14 个独立技能**，旨在简化软件开发工作流。
+本仓库包含 **15 个独立技能**，旨在简化软件开发工作流。
 
 ### 上手与维护
 
@@ -34,6 +34,10 @@
 ### 报告
 
 - **[herald](./herald/SKILL.md)** — 将 bailiff、builder 或 scout 的 Markdown 报告渲染为采用 nothing-design 设计语言的单文件 HTML。通过内联 CSS 复刻 `@vibes/nothing-ui` token，无需 React、构建步骤或远程资源；支持单报告和多报告合集模式。
+
+### 学习
+
+- **[ladder](./ladder/SKILL.md)** — 用 `/ladder <问题>`（Codex 中为 `$ladder <问题>`）梳理所需的前置知识，跳过已掌握的部分，逐步补齐缺口。每一步都用小问题确认理解，最后回到原问题给出解答。
 
 ### 实用工具
 
@@ -143,7 +147,7 @@ Memboard 是一个独立的 Vite + React 应用。默认情况下，其开发服
 ```bash
 bash .scripts/install.sh                                     # 交互式首次安装/同步
 bash .scripts/install.sh --dry-run                           # 预览操作，不做修改
-bash .scripts/install.sh --yes --wired claude --groups core  # 非交互模式
+bash .scripts/install.sh --yes --wired claude,codex,agy --groups core  # 同时接入三者
 bash .scripts/install.sh --enable-group vec-memory           # 稍后添加长期记忆技能
 bash .scripts/install.sh --check                             # 若重复运行无需操作则返回 0
 bash .scripts/install.sh --uninstall                         # 卸载全部内容并删除配置
@@ -151,19 +155,23 @@ bash .scripts/install.sh --uninstall                         # 卸载全部内�
 
 默认情况下，安装器会把每个技能目录以**符号链接**方式接入 `<vendor>/skills/`。因此，在本仓库执行 `git pull` 后，技能的*内容*变更会立即传播到所有已接入的厂商。重新运行 `install.sh` 主要用于同步技能*集合*的变化（上游新增或删除技能），以及重新生成策略文件和 Agent 包装器。在不支持符号链接的文件系统上可使用 `--mode copy`；复制模式下，重新运行也会更新技能内容，因此 `installer.yaml` 中记录的已安装版本会参与判断。
 
-`--check` 会报告重复运行将带来的变化：符号链接模式下检查损坏或缺失的链接，复制模式下检查版本漂移，两种模式都会检查策略与 Agent 文件冲突。退出码 0 表示已同步，无需操作；非 0 表示再次运行可解决问题。
+`--check` 会报告重复运行将带来的变化：符号链接模式下检查损坏或缺失的链接，复制模式下检查版本漂移，两种模式都会检查策略和路由文件是否缺失、过期或冲突，以及 Agent 包装器是否冲突。退出码 0 表示已同步，无需操作；非 0 表示再次运行可解决问题。
 
-除技能外，安装器还会复制两类文件：
+### 策略与路由
 
-- **策略文件**（`CLAUDE.md`、`dev-routes.md`）会复制到各厂商的 `policy_dir`。启用的分组决定使用哪个版本：仅 core 时使用 `.policy/core/`，启用 `vec-memory` 时使用 `.policy/vec-memory/`。如果目标文件没有 `<!-- tacit-skills policy v1` 标头，则视为外部文件并拒绝覆盖；传入 `--force` 后，安装器会先将其移动到 `.tacit-backup`。
-- **Agent 包装器**（`.agents/*.md`）会复制到各厂商的 `agents_dir`。调用方可借此通过**子 Agent 传输**调用技能，例如 `Agent(subagent_type: "bailiff", ...)`，并只接收单行结果，而推理过程保存在磁盘报告中。可用 `--no-agents` 跳过，用 `--agents-dir NAME=PATH` 覆盖路径，或将某个厂商指向 `~/.claude/agents/`。
-
-已知厂商默认值：
-
-| 厂商 | 技能目录 | 策略目录 | Agent 目录 |
+| 厂商 | 技能目录 | 全局指令 | Agent 包装器目录 |
 |---|---|---|---|
-| claude | `~/.claude/skills` | `~/.claude` | `~/.claude/agents` |
-| codex | `~/.codex/skills` | `~/.codex` | `~/.codex/agents` |
+| `claude` | `~/.claude/skills` | `~/.claude/CLAUDE.md` | `~/.claude/agents` |
+| `codex` | `~/.codex/skills` | `~/.codex/AGENTS.md` | `~/.codex/agents` |
+| `agy`（别名 `antigravity`） | `~/.gemini/config/skills` | `~/.gemini/GEMINI.md` | 默认禁用 |
+
+安装器会将 `dev-routes.md` 放在各厂商的全局指令文件旁。Claude 和自定义厂商沿用原有的两个文件。对于 [Codex](https://developers.openai.com/codex/guides/agents-md/) 和 [Antigravity](https://antigravity.google/docs/rules/)，安装器还会把路由表嵌入全局指令，让 Agent 加载指令后就能选择技能。两者直接调用技能，与 Claude 共用项目内的 `.claude/` 产物。
+
+首次安装 Codex 时会读取 `CODEX_HOME`，后续运行优先使用已保存的路径。非空的 `AGENTS.override.md` 优先于 `AGENTS.md`。Antigravity 的 CLI、应用和 IDE 使用同一个[共享技能目录](https://antigravity.google/docs/customization-discovery/?tab=cli)。
+
+可先用 `bash .scripts/install.sh --dry-run` 预览升级。同步时，安装器写入原生指令和路由后，会清理 Codex 和 Antigravity 策略目录中由 Tacit 管理的旧 `CLAUDE.md`。安装器默认拒绝覆盖外部策略文件。使用 `--no-policy` 跳过策略，或使用 `--force` 先备份再替换冲突文件。更改厂商选择时，请向 `--wired` 传入完整名单，包括需要保留的自定义厂商。
+
+Agent 包装器（`.agents/*.md`）采用 Claude 的子 Agent 格式。可用 `--no-agents` 跳过。
 
 可在交互提示中输入 `[a]` 添加自定义厂商，也可重复传入 `--add-vendor NAME=PATH`。使用 `--policy-dir NAME=PATH` 设置策略目录，使用 `--agents-dir NAME=PATH` 设置 Agent 目录（PATH 为空表示跳过该类文件）。执行 `bash .scripts/install.sh --help` 可查看全部参数。
 
@@ -240,7 +248,7 @@ python .scripts/migrate-configs.py --check    # 若已完成迁移则返回 0
 6. **记录路径。** 每个持久化配置的技能都必须在其 `SKILL.md` 的 Setup 章节中注明准确路径，并在 README 的“配置/当前已注册”列表中同步更新。
 7. **配置文件不得包含密钥。** Token、密码、API Key 等必须放在环境变量中，或通过用户管理的 `auth.env_file` 引用。`~/.config/tacit-skills/` 下的 YAML/JSON 应当可以安全备份到个人 Git 仓库而不泄露凭据。
 
-无需持久化任何内容的技能（大多数技能，包括 `pivot`、`bailiff`、`blueprint`、`builder`、`charter`、`code-analyze`、`distill`、`inquest`、`json-to-schema`、`plumb`、`scout` 和 `warmup`）不应在 `~/.config/tacit-skills/` 下创建文件。能保持无状态时就保持无状态。
+无需持久化任何内容的技能（大多数技能，包括 `pivot`、`bailiff`、`blueprint`、`builder`、`charter`、`code-analyze`、`distill`、`inquest`、`json-to-schema`、`ladder`、`plumb`、`scout` 和 `warmup`）不应在 `~/.config/tacit-skills/` 下创建文件。能保持无状态时就保持无状态。
 
 ## 仓库布局
 

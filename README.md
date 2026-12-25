@@ -6,7 +6,7 @@ A cohesive toolkit of AI-powered skills—and their companion app bundles—for 
 
 ## Overview
 
-This repository contains **14 independent skills** designed to streamline software development workflows.
+This repository contains **15 independent skills** designed to streamline software development workflows.
 
 ### Onboarding & Maintenance
 - **[warmup](./warmup/SKILL.md)** — Codebase onboarding. Explore repo structure, extract Go conventions, and distill them into a Claude-compatible development rule file.
@@ -29,6 +29,9 @@ This repository contains **14 independent skills** designed to streamline softwa
 
 ### Reporting
 - **[herald](./herald/SKILL.md)** — Render bailiff/builder/scout markdown reports into a single self-contained HTML file styled with the nothing-design language. Mirrors `@vibes/nothing-ui` tokens via inline CSS — no React, no build step, no remote fetches. Single-report and multi-report bundle modes.
+
+### Learning
+- **[ladder](./ladder/SKILL.md)** — Use `/ladder <question>` (`$ladder <question>` in Codex) to map prerequisites, skip what you already know, and work through each gap with a quick check before returning to your question.
 
 ### Utilities
 - **[json-to-schema](./json-to-schema/SKILL.md)** — Convert a sample `.json` file into a draft-07 JSON Schema definition. Infers types, factors shared sub-structures into `$ref` definitions, and adds semantic annotations (datetime, HTML, signed URLs). Includes a validation script.
@@ -139,7 +142,7 @@ Wire this repo's skills into one or more coding-CLI vendor directories with the 
 ```bash
 bash .scripts/install.sh                                 # interactive first-install / sync
 bash .scripts/install.sh --dry-run                       # preview actions, change nothing
-bash .scripts/install.sh --yes --wired claude --groups core  # non-interactive
+bash .scripts/install.sh --yes --wired claude,codex,agy --groups core  # select all three
 bash .scripts/install.sh --enable-group vec-memory       # add long-term memory skills later
 bash .scripts/install.sh --check                         # exit 0 if a rerun would be a no-op
 bash .scripts/install.sh --uninstall                     # remove everything and delete config
@@ -147,19 +150,23 @@ bash .scripts/install.sh --uninstall                     # remove everything and
 
 By default the installer **symlinks** each skill dir into `<vendor>/skills/`, so `git pull` in this repo propagates skill *content* changes to every wired vendor instantly. Reruns of `install.sh` are for changes to the skill *set* (a skill added/removed upstream) and for re-emitting the policy and agent-wrapper files. Use `--mode copy` on filesystems without symlink support — in copy mode a rerun also updates the skill content itself, so the installed version tracked in `installer.yaml` matters.
 
-`--check` reports what a rerun would change: dangling or missing symlinks in symlink mode; version drift in copy mode; and policy / agent conflicts either way. Exit 0 = in sync (nothing to do), non-zero = a rerun would resolve something.
+`--check` reports what a rerun would change: dangling or missing symlinks in symlink mode; version drift in copy mode; and missing, outdated, or conflicting policies and routes in either mode. It also reports agent wrapper conflicts. Exit 0 = in sync (nothing to do), non-zero = a rerun would resolve something.
 
-Alongside skills, the installer copies two kinds of file:
+### Policies and routes
 
-- **Policy files** (`CLAUDE.md`, `dev-routes.md`) into each vendor's `policy_dir`. The variant is picked by enabled group — `.policy/core/` for core-only, `.policy/vec-memory/` when the `vec-memory` group is on. Foreign files (no `<!-- tacit-skills policy v1` header) are refused unless you pass `--force`, which moves them to `.tacit-backup` before overwriting.
-- **Agent wrappers** (`.agents/*.md`) into each vendor's `agents_dir`. These let a caller invoke a skill under **subagent transport** — e.g. `Agent(subagent_type: "bailiff", ...)` — with a one-line return contract; the reasoning trail lives in the on-disk report. Skip with `--no-agents`, override the path with `--agents-dir NAME=PATH`, or point one vendor to `~/.claude/agents/` if that's where your CLI looks.
+| Vendor | Skills directory | Global instructions | Agent wrapper directory |
+|---|---|---|---|
+| `claude` | `~/.claude/skills` | `~/.claude/CLAUDE.md` | `~/.claude/agents` |
+| `codex` | `~/.codex/skills` | `~/.codex/AGENTS.md` | `~/.codex/agents` |
+| `agy` (alias `antigravity`) | `~/.gemini/config/skills` | `~/.gemini/GEMINI.md` | Disabled by default |
 
-Known vendor defaults:
+Every vendor gets `dev-routes.md` beside its instructions. Claude and custom vendors keep the original two files. For [Codex](https://developers.openai.com/codex/guides/agents-md/) and [Antigravity](https://antigravity.google/docs/rules/), the installer also embeds the route table in the global instructions so the agent can select skills immediately. Both use skills directly and share the same project-local `.claude/` artifacts as Claude.
 
-| Vendor          | Skills dir                    | Policy dir           | Agents dir                   |
-|-----------------|-------------------------------|----------------------|------------------------------|
-| claude | `~/.claude/skills`   | `~/.claude` | `~/.claude/agents`  |
-| codex       | `~/.codex/skills`         | `~/.codex`       | `~/.codex/agents`        |
+New Codex installs honor `CODEX_HOME`. Saved paths take precedence on subsequent runs. A nonempty `AGENTS.override.md` takes precedence over `AGENTS.md`. Antigravity uses the [shared skills directory](https://antigravity.google/docs/customization-discovery/?tab=cli) for its CLI, app, and IDE.
+
+Run `bash .scripts/install.sh --dry-run` to preview an upgrade. A sync retires the old Tacit-managed `CLAUDE.md` in Codex and Antigravity policy directories after writing the native files. The installer refuses to replace foreign policies. Use `--no-policy` to skip them or `--force` to back up and replace conflicting files. To change the vendor selection, pass the complete list to `--wired`, including any custom vendors you want to keep.
+
+Agent wrappers (`.agents/*.md`) use Claude's subagent format. Skip them with `--no-agents`.
 
 Add custom vendors interactively (`[a]` at the prompt) or via `--add-vendor NAME=PATH` (repeatable). Set a policy dir with `--policy-dir NAME=PATH` and an agents dir with `--agents-dir NAME=PATH` (empty PATH = skip that class for that vendor). See `bash .scripts/install.sh --help` for the full flag set.
 
@@ -234,7 +241,7 @@ Constraints every new skill must follow if it needs to **persist anything in the
 6. **Document the path.** Every skill that persists config must mention the exact path in its `SKILL.md` Setup section, and the README's "Configuration / Currently registered" list must be updated in the same change.
 7. **No secrets in the config file.** Tokens, passwords, API keys, etc. belong in env vars (or a user-managed `auth.env_file` reference); the YAML/JSON in `~/.config/tacit-skills/` should be safe to back up to a personal git repo without leaking credentials.
 
-A skill that does not need to persist anything (most of them — `pivot`, `bailiff`, `blueprint`, `builder`, `charter`, `code-analyze`, `distill`, `inquest`, `json-to-schema`, `plumb`, `scout`, `warmup`) should not create any file under `~/.config/tacit-skills/`. Stay stateless when you can.
+A skill that does not need to persist anything (most of them — `pivot`, `bailiff`, `blueprint`, `builder`, `charter`, `code-analyze`, `distill`, `inquest`, `json-to-schema`, `ladder`, `plumb`, `scout`, `warmup`) should not create any file under `~/.config/tacit-skills/`. Stay stateless when you can.
 
 ## Repository layout
 
