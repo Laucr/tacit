@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""charter/scripts/ledger.py — Read, update, archive, and validate .claude/memory/context-ledger.md.
+"""plumb/scripts/ledger.py — Read, update, archive, and validate .claude/memory/context-ledger.md.
 
 Replaces prose ledger rules with executable invariants:
 - Fixed section ownership: Blueprint (<=15 lines), Builder (<=10), Bailiff (<=10), Inquest (<=10).

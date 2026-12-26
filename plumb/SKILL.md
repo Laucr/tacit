@@ -5,12 +5,16 @@ description: Read-only version drift sensor across .claude/{prds,plans,reports}/
 
 # Plumb — Artifact Drift Sensor
 
-Run `python3 plumb/scripts/drift_check.py [--feature <slug>] [--strict] [--legacy-quiet] [--report] [--root <dir>]`.
+From the target project, resolve scripts against the installed skills directory. Run `python3 plumb/scripts/drift_check.py [--feature <slug>] [--strict] [--legacy-quiet] [--report] [--root <dir>]`.
 
 See `python3 plumb/scripts/drift_check.py --help` for options. All version comparison, legacy inference (`~`), `superseded` filtering, and `--strict` exit behavior are implemented and unit-tested in `drift_check.py`.
 
 ## What to Do With Drift (Judgment)
-- **`STALE` plan:** if the PRD change was minor, edit the plan in place and bump `prd_version`; if requirements moved materially, route to `pivot`.
-- **`STALE` build / bailiff:** re-run `builder` or `bailiff` against the current PRD — or if the code already matches and only metadata lagged, confirm with the user before bumping `prd_version`.
+- **`STALE` plan:** if the PRD change was minor, recommend reconciling the plan and its `prd_version`. For a requirements change, suggest `blueprint amend`.
+- **`STALE` build / bailiff:** recommend rebuilding or verifying against the current PRD. Preserve historical evidence.
 - **`WARN` / `LEGACY`:** inferred from legacy body/filename without frontmatter; offer opt-in frontmatter retrofit, never auto-mutate files.
 - **Read-only:** never auto-fix drift during a `plumb` run.
+
+## Shared project utilities
+
+Other workflows use `plumb/scripts/ledger.py` (read, update with automatic archival, validate) and `plumb/scripts/validate_artifacts.py` (validate one or more versioned artifacts, or `--mermaid-only` for diagrams). These run independently of drift checks. Only the explicit `--report` option writes a drift summary.

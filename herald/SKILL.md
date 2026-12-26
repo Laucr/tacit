@@ -1,19 +1,14 @@
 ---
 name: herald
-description: Render bailiff, build, scout drift, or code-analyze markdown reports into self-contained single-file HTML styled with nothing-design tokens (inline CSS, zero external requests). Supports single-report and multi-report bundle modes.
+description: Render Bailiff, build, Scout drift and architecture analysis reports as local HTML. Use for a single report or a browsable bundle with an optional index.
 ---
 
-# Herald — Markdown Report Renderer
+# Herald
 
-Renders supported markdown reports (`bailiff`, `build`, `drift`, `analysis`) to self-contained HTML via `herald/scripts/render.py`.
+Run from the project and resolve script paths against the installed skills directory.
 
-## Usage
-- Config setup/check: `python3 herald/scripts/setup.py [--check|--print|--force]` (config at `~/.config/tacit-skills/herald.yaml`).
-- Render: `python3 herald/scripts/render.py <report.md...> [--bundle] [--index|--no-index] [--out <path>] [--mermaid auto|mmdc|kroki|none]`
-- Run `python3 herald/scripts/render.py --help` for full CLI flags.
+- Render one report with `python3 herald/scripts/render.py <report.md> [--out <file>]`.
+- Render a directory with `python3 herald/scripts/render.py --bundle <directory> [--out <directory>] [--index|--no-index]`. Honor the configured default unless the user requests an index or per-file output.
+- Check settings with `python3 herald/scripts/setup.py --check`. Config lives at `~/.config/tacit-skills/herald.yaml`.
 
-## Judgment Rules
-1. **Ask before emitting `index.html` in bundle mode:** default is per-file HTML (`emit_index: false`). Only pass `--index` if the user asks for an offline single-file/email bundle or confirms.
-2. **Fix the script, never write an ad-hoc renderer:** if a report kind or layout glitches, patch `herald/scripts/render.py` and add a test to `.scripts/tests/test_suite.py` (enforces zero emoji UI, zero remote fetches/CDNs, `--nd-*` tokens).
-3. **Read-only on source markdown:** never edit or reinterpret report content; if `detect_kind()` refuses a file, tell the user it is unsupported rather than forcing a render.
-4. **Handoff:** report the output HTML path (and mention `python3 -m http.server` if the user is on a remote box).
+Preserve source Markdown. Report unsupported inputs and the output path. Include any companion SVG files when sharing HTML. Use `--mermaid auto` for local `mmdc` with a source-text fallback or `--mermaid none` to keep source. Use `--mermaid kroki` only with authorization to send diagram content externally.

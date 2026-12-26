@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// parse_report.js — extract actionable items from a scout drift report
+// parse_report.js — extract actionable items from a reviewed Scout drift report
 // Use: node parse_report.js <report.md>
 "use strict";
 
@@ -43,26 +43,28 @@ function extractMeta() {
     if (sevMatch) severity = sevMatch[1].trim();
 
     const statusMatch = line.match(/^\*\*Status:\*\*\s*(.+)/);
-    if (statusMatch) status = statusMatch[1].trim();
+    if (statusMatch && !status) status = statusMatch[1].trim();
   }
 
   return { branch, commit, severity, status };
 }
 
 /**
- * Extract recommendations from the "Recommendations for Charter" section.
+ * Extract recommendations from current and legacy recommendations sections.
  * Each line is a markdown checkbox: - [ ] [TAG] description
  */
 function extractRecommendations() {
   const updates = [];
   const smells = [];
   const undecided = [];
+  const planned = [];
 
   let inRecommendations = false;
+  let explicitNone = false;
 
   for (const line of lines) {
     // Detect section start
-    if (line.match(/^##\s+Recommendations for Charter/)) {
+    if (/^##\s+Recommendations(?: for Charter)?\s*$/.test(line)) {
       inRecommendations = true;
       continue;
     }
@@ -75,7 +77,11 @@ function extractRecommendations() {
     if (!inRecommendations) continue;
 
     const trimmed = line.trim();
-    if (!trimmed.startsWith("- [")) continue;
+    if (!trimmed) continue;
+    if (trimmed === "No actionable recommendations.") {
+      explicitNone = true;
+      continue;
+    }
 
     // Parse the checkbox line
     // Formats:
@@ -86,7 +92,10 @@ function extractRecommendations() {
 
     // Extract the tag and action
     const tagMatch = trimmed.match(/^- \[[ x]\]\s+(?:\[(\w+)\]\s+)?(.+)$/);
-    if (!tagMatch) continue;
+    if (!tagMatch) {
+      undecided.push({ category: "other", action: trimmed });
+      continue;
+    }
 
     const tag = tagMatch[1] || "";
     const action = tagMatch[2].trim();
@@ -104,15 +113,19 @@ function extractRecommendations() {
       updates.push(item);
     } else if (tag === "SMELL") {
       smells.push(item);
-    } else if (tag === "DECIDE") {
-      undecided.push(item);
+    } else if (tag === "PLANNED") {
+      planned.push(item);
     } else {
-      // No tag = straightforward update (structural, dep, interface changes without DECIDE)
-      updates.push(item);
+      // Unknown tags and untagged legacy actions require explicit review.
+      undecided.push(item);
     }
   }
 
-  return { updates, smells, undecided };
+  if (!explicitNone && !updates.length && !smells.length && !planned.length && !undecided.length) {
+    process.stderr.write("Missing or empty recommendations section.\n");
+    process.exit(1);
+  }
+  return { updates, smells, planned, undecided };
 }
 
 /**
@@ -305,12 +318,12 @@ function run() {
     process.stdout.write(JSON.stringify({
       report: path.basename(reportPath),
       status: "APPLIED",
-      message: "This report has already been applied by charter."
+      message: "This report has already been applied."
     }, null, 2) + "\n");
-    process.exit(0);
+    process.exit(1);
   }
 
-  const { updates, smells, undecided } = extractRecommendations();
+  const { updates, smells, planned, undecided } = extractRecommendations();
 
   const result = {
     report: path.basename(reportPath),
@@ -319,6 +332,7 @@ function run() {
     severity: meta.severity,
     updates,
     smells,
+    planned,
     undecided,
     details: {
       structural: extractStructuralDetails(),

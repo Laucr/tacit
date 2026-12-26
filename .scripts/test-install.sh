@@ -153,13 +153,13 @@ assert_eq 0 "$rc" "uninstall exits 0"
 # ---- Scenario 5: real dir at target -> conflict ---------------------------
 announce "Scenario 5: conflict on pre-existing real dir"
 SANDBOX="$(mktemp -d)"
-mkdir -p "$SANDBOX/.claude/skills/pivot"
-echo "user data" > "$SANDBOX/.claude/skills/pivot/README.md"
+mkdir -p "$SANDBOX/.claude/skills/blueprint"
+echo "user data" > "$SANDBOX/.claude/skills/blueprint/README.md"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > "$SANDBOX/out" 2>&1
 rc=$?
 if (( rc != 0 )); then pass "conflict returns non-zero (rc=$rc)"; else fail "conflict returned 0"; fi
 grep -q "conflict" "$SANDBOX/out" && pass "conflict mentioned in output" || fail "no 'conflict' word in output"
-[[ -f "$SANDBOX/.claude/skills/pivot/README.md" ]] && pass "user file preserved" || fail "user file lost"
+[[ -f "$SANDBOX/.claude/skills/blueprint/README.md" ]] && pass "user file preserved" || fail "user file lost"
 
 # ---- Scenario 6: core variant has no honcho references -------------------
 announce "Scenario 6: policy variant — core picks the honcho-less file"
@@ -167,7 +167,7 @@ SANDBOX="$(mktemp -d)"
 HOME="$SANDBOX" bash "$INSTALL" --yes --wired claude --groups core > /dev/null 2>&1
 n_honcho_refs="$(grep -ci 'honcho' "$SANDBOX/.claude/CLAUDE.md" "$SANDBOX/.claude/dev-routes.md" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')"
 assert_eq 0 "$n_honcho_refs" "no honcho references in core-variant policy"
-n_route_refs="$(grep -c 'blueprint\|builder\|bailiff' "$SANDBOX/.claude/dev-routes.md" 2>/dev/null || echo 0)"
+n_route_refs="$(grep -c 'blueprint\|scout\|bailiff' "$SANDBOX/.claude/dev-routes.md" 2>/dev/null || echo 0)"
 assert_gt 0 "$n_route_refs" "dev-routes.md retains non-honcho content"
 grep -q 'variant: core' "$SANDBOX/.claude/CLAUDE.md" && pass "header records variant: core" || fail "no variant in header"
 
@@ -242,7 +242,7 @@ grep -q "in sync" "$SANDBOX/check.out" && pass "--check output says 'in sync'" |
 
 # ---- Scenario 15: --check detects skill-set drift -------------------------
 announce "Scenario 15: --check flags missing symlink as drift"
-rm -f "$SANDBOX/.claude/skills/pivot"
+rm -f "$SANDBOX/.claude/skills/blueprint"
 HOME="$SANDBOX" bash "$INSTALL" --check > "$SANDBOX/check2.out" 2>&1
 rc=$?
 if (( rc != 0 )); then pass "--check returns non-zero on drift (rc=$rc)"; else fail "returned 0"; fi
@@ -433,6 +433,44 @@ HOME="$SANDBOX" bash "$INSTALL" --yes --wired agy,codex > /dev/null 2>&1
     && pass "custom policy path retained" || fail "custom policy path lost"
 [[ ! -e "$SANDBOX/.codex/AGENTS.md" && ! -e "$SANDBOX/.codex/dev-routes.md" ]] \
     && pass "empty policy override retained" || fail "empty policy override lost"
+
+announce "Scenario 27: upgrading the retired skills and installing shared helpers"
+for mode in symlink copy; do
+    SANDBOX="$(mktemp -d)"
+    skills="$SANDBOX/.codex/skills"
+    HOME="$SANDBOX" bash "$INSTALL" --yes --wired codex --groups core --mode "$mode" > /dev/null 2>&1
+    assert_eq 0 "$?" "initial $mode install"
+    mkdir -p "$skills/foreign" "$SANDBOX/project"
+    echo personal > "$skills/foreign/SKILL.md"
+    if [[ "$mode" == copy && ! -L "$skills/plumb" && -f "$skills/plumb/.tacit-installed" ]]; then
+        mv "$skills/plumb/scripts/validate_artifacts.py" "$skills/plumb/obsolete.py"
+        HOME="$SANDBOX" bash "$INSTALL" --check > /dev/null 2>&1
+        assert_eq 1 "$?" "content drift detected even with the same version"
+    fi
+    retired=(warmup charter pivot builder code-analyze)
+    for old in "${retired[@]}"; do
+        if [[ "$mode" == copy ]]; then
+            mkdir -p "$skills/$old"
+            touch "$skills/$old/.tacit-installed"
+        else
+            ln -s "$REPO_ROOT/$old" "$skills/$old"
+        fi
+    done
+    HOME="$SANDBOX" bash "$INSTALL" --yes > /dev/null 2>&1
+    assert_eq 0 "$?" "sync $mode install"
+    for old in "${retired[@]}"; do
+        [[ ! -L "$skills/$old" && ! -e "$skills/$old" ]] && pass "retired $mode $old" || fail "left $old"
+    done
+    grep -qx personal "$skills/foreign/SKILL.md" && pass "unmanaged skill kept" || fail "foreign skill lost"
+    [[ ! -e "$skills/plumb/obsolete.py" ]] && pass "no obsolete files" || fail "stale copy"
+    (cd "$SANDBOX/project" &&
+        python3 "$skills/plumb/scripts/ledger.py" update --section Builder --text "Built feature" &&
+        grep -q "Built feature" .claude/memory/context-ledger.md &&
+        python3 "$skills/plumb/scripts/validate_artifacts.py" --mermaid-only .claude/memory/context-ledger.md
+    ) > /dev/null && pass "$mode helpers work outside repo" || fail "$mode helpers failed"
+    HOME="$SANDBOX" bash "$INSTALL" --check > /dev/null 2>&1
+    assert_eq 0 "$?" "$mode install in sync after upgrade"
+done
 
 # ---- summary --------------------------------------------------------------
 printf '\n========================================\n'

@@ -47,6 +47,7 @@ output_dir: ~/www/html
 emit_index: false
 
 # mermaid: how ```mermaid blocks are rendered ("auto" | "mmdc" | "kroki" | "none").
+# auto uses local mmdc or source text. Only kroki sends diagrams externally.
 mermaid: auto
 """
 

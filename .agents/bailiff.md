@@ -14,4 +14,4 @@ Final reply MUST be exactly one line (no preamble, no report body, no reasoning)
 ## Boundaries
 - Always write an `-r<N>.md` report, even on a clean run.
 - Record checklist ambiguities as `WARN` in the report; never prompt the caller.
-- Never invoke other skills (`pivot`, `builder`); let the caller route.
+- Leave follow-up actions to the caller.

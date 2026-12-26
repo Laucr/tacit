@@ -15,5 +15,5 @@ Final reply MUST be exactly one line (no preamble, no diff, no reasoning):
 ## Boundaries
 - Reports always stack (`-r<N>.md`); never overwrite.
 - Log missing trigger details under `Unknowns` in the report; never prompt the caller.
-- Never invoke other skills (`pivot`, `bailiff`).
-- Triage edits are strictly scoped to files/functions named in `CONFIRMED_FIXED` findings; local re-verify only (no full test suite).
+- Leave specification changes and fresh verification to the caller.
+- Apply only authorized, verified fixes. Verify affected behavior and follow project test requirements.

@@ -14,13 +14,11 @@ status: current
 
 <!-- Frontmatter rules:
      - `version` is the source of truth. Bump it whenever the requirements change.
-       Minor bump (1.0 → 1.1) for clarifications, additions, edits that don't
-       invalidate downstream work. Major bump (1.x → 2.0) for pivots —
-       anything that makes the existing plan or build report wrong.
+       Keep the version for wording-only edits. Increment the minor for additions
+       and the major for breaking changes. Mark downstream work stale on either bump.
      - `status` is one of: current | superseded.
      - When you bump `version`, also update `last_aligned` to today's date.
-     - The `pivot` skill bumps version automatically on a pivot. Manual edits
-       should also bump (minor) to keep `plumb` honest. -->
+     - Use `blueprint amend` to record changes and preserve stable section IDs. -->
 
 ## Stable Sections
 
@@ -97,3 +95,11 @@ status: current
 
 - <Question 1>
 - <Question 2>
+
+## Amendments
+
+<!-- Append a row for each change. Keep prior rows and amendment files intact. -->
+
+| Date | Version | Change | Record |
+|---|---|---|---|
+| <date> | <old> → <new> | <summary and affected §IDs> | `../amendments/<slug>-r<N>.md` |

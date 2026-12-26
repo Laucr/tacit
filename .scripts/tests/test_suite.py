@@ -115,6 +115,14 @@ class HeraldTests(unittest.TestCase):
                 self.assertNotIn("fonts.googleapis.com", html)
                 self.assertIsNone(emoji_re.search(html), f"emoji found in rendered {fname}")
 
+    def test_auto_is_local_and_kroki_requires_selection(self):
+        with mock.patch.object(self.render, "_render_mmdc", return_value=None), \
+                mock.patch.object(self.render, "_render_kroki", return_value="<svg/>") as remote:
+            self.assertEqual(self.render._render_mermaid_svg("diagram", "auto"), (None, "fallback"))
+            remote.assert_not_called()
+            self.assertEqual(self.render._render_mermaid_svg("diagram", "kroki"), ("<svg/>", "kroki"))
+            remote.assert_called_once_with("diagram")
+
     def test_find_reports_discovers_all_four_kinds(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -125,7 +133,12 @@ class HeraldTests(unittest.TestCase):
             (root / ".claude/reports/a-build.md").write_text("# Build\n")
             (root / ".claude/analyses/20260701_module_x.md").write_text("# Analysis\n")
             (root / ".claude/memory/history/drift/main-abc1234-20260701T1200.md").write_text("# Drift\n")
+            revised = root / ".claude/reports/a-bailiff-r2.md"
+            revised.write_text("# Revised report\n")
             found = self.render.find_reports(root / ".claude")
+            self.assertIn(revised, found)
+            self.assertEqual(self.render.detect_kind(revised), "bailiff")
+            self.render.render_one(revised, root / "revision.html", mermaid_mode="none")
             kinds = {self.render.detect_kind(p) for p in found}
             self.assertEqual(kinds, {"bailiff", "build", "analysis", "drift"})
 
@@ -133,7 +146,7 @@ class HeraldTests(unittest.TestCase):
 class LedgerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.ledger = load_module("charter_ledger", "charter/scripts/ledger.py")
+        cls.ledger = load_module("tacit_ledger", "plumb/scripts/ledger.py")
 
     def test_overwrite_archives_and_enforces_caps(self):
         with tempfile.TemporaryDirectory() as td:
@@ -184,6 +197,15 @@ class ValidateArtifactsTests(unittest.TestCase):
             self.assertTrue(any("verdict is PASS" in e for e in errs))
             self.assertTrue(any("missing required section `## Failures`" in e for e in errs))
             self.assertTrue(any("missing required section `## Test Files`" in e for e in errs))
+
+    def test_missing_or_misleading_metadata_cannot_bypass_verdict_checks(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "demo-bailiff-r2.md"
+            for header in ("", "---\nartifact: typo\n---\n", "---\nartifact: build\n---\n"):
+                p.write_text(header + "**Verdict:** PASS\n| endpoint | FAIL |\n")
+                errs = self.va.validate_file(p)
+                self.assertTrue(any("expected artifact=bailiff" in e for e in errs))
+                self.assertTrue(any("verdict is PASS" in e for e in errs))
 
     def test_mermaid_quoting_lint(self):
         with tempfile.TemporaryDirectory() as td:

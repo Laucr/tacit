@@ -184,16 +184,16 @@ function generateReport(findings) {
     lines.push("");
   }
 
-  // Recommendations for charter
-  lines.push("## Recommendations for Charter");
+  // Recommendations for review
+  lines.push("## Recommendations");
   lines.push("");
 
   // Structural recommendations
   for (const f of groups.structural) {
     if (f.type === "package_added") {
-      lines.push(`- [ ] Update structural map: new package \`${f.package}\``);
+      lines.push(`- [ ] [DECIDE] Update structural map: new package \`${f.package}\``);
     } else if (f.type === "package_removed") {
-      lines.push(`- [ ] Update structural map: remove package \`${f.package}\``);
+      lines.push(`- [ ] [DECIDE] Update structural map: remove package \`${f.package}\``);
     }
   }
 
@@ -206,22 +206,22 @@ function generateReport(findings) {
   // Dependency recommendations
   for (const f of groups.dependency) {
     if (f.type === "dep_added") {
-      lines.push(`- [ ] Update dependency list: +${f.package} ${f.new_version}`);
+      lines.push(`- [ ] [DECIDE] Update dependency list: +${f.package} ${f.new_version}`);
     } else if (f.type === "dep_removed") {
-      lines.push(`- [ ] Update dependency list: -${f.package}`);
+      lines.push(`- [ ] [DECIDE] Update dependency list: -${f.package}`);
     } else {
-      lines.push(`- [ ] Note version change: ${f.package} ${f.old_version} → ${f.new_version}`);
+      lines.push(`- [ ] [DECIDE] Note version change: ${f.package} ${f.old_version} → ${f.new_version}`);
     }
   }
 
   // Interface recommendations
   for (const f of groups.interface) {
     if (f.type === "export_added") {
-      lines.push(`- [ ] Update interface map: +${f.symbol} in ${f.package}`);
+      lines.push(`- [ ] [DECIDE] Update interface map: +${f.symbol} in ${f.package}`);
     } else if (f.type === "export_removed") {
-      lines.push(`- [ ] Update interface map: -${f.symbol} in ${f.package}`);
+      lines.push(`- [ ] [DECIDE] Update interface map: -${f.symbol} in ${f.package}`);
     } else if (f.type === "signature_changed") {
-      lines.push(`- [ ] Update interface map: ${f.symbol} signature changed in ${f.package}`);
+      lines.push(`- [ ] [DECIDE] Update interface map: ${f.symbol} signature changed in ${f.package}`);
     }
   }
 

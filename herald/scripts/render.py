@@ -2,10 +2,10 @@
 """
 herald/scripts/render.py
 
-Render bailiff/builder/scout/code-analyze markdown reports into a single
-self-contained HTML file styled with the nothing-design language. Pure stdlib —
+Render verification, build, drift and architecture markdown reports into HTML
+with local assets styled with the nothing-design language. Pure stdlib —
 no third-party deps, no build step. Mermaid diagrams (used by analysis reports)
-are rendered to SVG at build time via mmdc → kroki → fallback, then embedded
+are rendered to SVG at build time locally by default, then embedded
 as `<img src="diagram-<hash>.svg">` siblings of the rendered HTML.
 
 Usage:
@@ -29,7 +29,7 @@ config file or with `--index` / `--no-index`.
 
 Mermaid modes (config key `mermaid`, CLI flag `--mermaid`):
 
-    auto  — try local mmdc, then kroki.io HTTP, then leave the source as code.
+    auto  — try local mmdc, then leave the source as code.
             (default)
     mmdc  — local @mermaid-js/mermaid-cli only.
     kroki — POST to https://kroki.io/mermaid/svg.
@@ -63,7 +63,7 @@ KIND_DRIFT = "drift"
 KIND_ANALYSIS = "analysis"
 
 DRIFT_FILENAME_RE = re.compile(r"^[\w.\-]+-[0-9a-f]{7,}-\d{8}T\d{4}\.md$")
-# Analysis filename: YYYYMMDD_<level>_<target>.md (code-analyze convention)
+# Analysis filename: YYYYMMDD_<level>_<target>.md
 ANALYSIS_FILENAME_RE = re.compile(
     r"^\d{8}_(project|api|module|function)_[\w.\-]+\.md$",
     re.IGNORECASE,
@@ -78,7 +78,7 @@ def detect_kind(path: Path, yaml_kind: str | None = None) -> str | None:
             return k
 
     name = path.name
-    if name.endswith("-bailiff.md"):
+    if re.search(r"-bailiff(?:-r\d+)?\.md$", name):
         return KIND_BAILIFF
     if name.endswith("-build.md"):
         return KIND_BUILD
@@ -422,7 +422,7 @@ DRIFT_TAG_TONE = {"UPDATE": "interactive", "SMELL": "error", "PLANNED": "success
 
 def interpret(report_path: Path, raw_text: str) -> Report:
     yaml, body = split_yaml_frontmatter(raw_text)
-    kind = detect_kind(report_path, yaml.get("kind"))
+    kind = detect_kind(report_path, yaml.get("kind") or yaml.get("artifact"))
     title, metadata, blocks = parse_markdown(body)
 
     # Merge YAML keys into metadata, YAML wins
@@ -1156,12 +1156,12 @@ def render_report_inner(report: Report,
 # preserved as a `<pre>` fallback, rather than silently breaking in the
 # reader's browser.
 #
-# Three render paths, tried in order when mode == "auto":
+# Automatic rendering uses local mmdc or falls back to source.
 #
-#   1. mmdc — local @mermaid-js/mermaid-cli via `npx`. Fully offline, themable
+#   1. mmdc — local @mermaid-js/mermaid-cli on PATH. Fully offline, themable
 #      via a JSON config we ship next to the diagram. Requires Node + Chromium
-#      shared libs on the host (see SKILL.md "mmdc setup" section).
-#   2. kroki — POST to https://kroki.io/mermaid/svg. Needs internet but no
+#      shared libs on the host.
+#   2. kroki (explicit opt-in only) — POST to https://kroki.io/mermaid/svg. Needs internet but no
 #      local toolchain, and gracefully handles every mermaid feature.
 #   3. fallback — leave the source in a `<pre>` block so the reader can at
 #      least see what was meant to be there.
@@ -1197,7 +1197,7 @@ def _mmdc_available() -> bool:
         # required for the CLI itself to print the version. (The actual render
         # call is what may fail with libatk-bridge, captured at render time.)
         r = subprocess.run(
-            ["npx", "--yes", "-p", "@mermaid-js/mermaid-cli", "mmdc", "--version"],
+            ["mmdc", "--version"],
             capture_output=True, text=True, timeout=MMDC_PROBE_TIMEOUT,
         )
         _MMDC_AVAILABLE = (r.returncode == 0)
@@ -1250,7 +1250,7 @@ def _render_mmdc(source: str) -> str | None:
         try:
             r = subprocess.run(
                 [
-                    "npx", "--yes", "-p", "@mermaid-js/mermaid-cli", "mmdc",
+                    "mmdc",
                     "-i", str(in_path),
                     "-o", str(out_path),
                     "-c", str(cfg_path),
@@ -1317,17 +1317,10 @@ def _render_mermaid_svg(source: str, mode: str) -> tuple[str | None, str]:
     """
     if mode == "none":
         return None, "none"
-    order: list[str]
-    if mode == "mmdc":
-        order = ["mmdc"]
-    elif mode == "kroki":
-        order = ["kroki"]
-    else:  # auto
-        order = ["mmdc", "kroki"]
-    for path in order:
-        svg = _render_mmdc(source) if path == "mmdc" else _render_kroki(source)
-        if svg:
-            return svg, path
+    renderer = "kroki" if mode == "kroki" else "mmdc"
+    svg = _render_kroki(source) if renderer == "kroki" else _render_mmdc(source)
+    if svg:
+        return svg, renderer
     return None, "fallback"
 
 
@@ -1464,14 +1457,7 @@ def find_reports(root: Path) -> list[Path]:
         # Skip if any segment is named "html"
         if any(seg == "html" for seg in p.parts):
             continue
-        parts_norm = "/" + "/".join(p.parts)
-        if (
-            p.name.endswith("-bailiff.md")
-            or p.name.endswith("-build.md")
-            or DRIFT_FILENAME_RE.match(p.name)
-            or ANALYSIS_FILENAME_RE.match(p.name)
-            or "/.claude/analyses/" in parts_norm
-        ):
+        if detect_kind(p):
             found.append(p)
     return found
 
@@ -1665,9 +1651,9 @@ def config_mermaid_mode() -> str:
     """How to render mermaid diagrams to SVG.
 
     Values:
-      auto  — try mmdc first (offline, best fidelity), fall back to kroki.io,
+      auto  — try local mmdc,
               fall back to embedding the source as <pre>. Default.
-      mmdc  — local mermaid-cli only. Fail loudly if mmdc isn't usable.
+      mmdc  — local mermaid-cli only, with source fallback.
       kroki — POST to https://kroki.io/mermaid/svg. Needs internet.
       none  — render mermaid blocks as plain code listings, no SVG.
     """
@@ -1776,7 +1762,7 @@ def render_one(input_path: Path, out_path: Path | None,
     if report.kind is None:
         raise SystemExit(
             f"herald: '{input_path}' doesn't match a known kind "
-            "(*-bailiff.md, *-build.md, scout drift filename, or analysis filename "
+            "(*-bailiff[-rN].md, *-build.md, scout drift filename, or analysis filename "
             "YYYYMMDD_<level>_<target>.md). "
             "If this is a known kind, rename it or add YAML frontmatter "
             "with `kind: bailiff|build|drift|analysis`; otherwise herald isn't the right tool."
@@ -1901,11 +1887,11 @@ def ensure_config() -> tuple[Path, bool]:
         f"emit_index: {'true' if DEFAULT_EMIT_INDEX else 'false'}\n"
         "\n"
         "# mermaid: how analysis-report diagrams are rendered to SVG.\n"
-        "#   auto  — try local mmdc first, then kroki.io, then leave the source\n"
+        "#   auto  — try local mmdc first, then leave the source\n"
         "#           as a code block. Default. Each render prints which path\n"
         "#           it took on stderr.\n"
         "#   mmdc  — local @mermaid-js/mermaid-cli only. Best fidelity, fully\n"
-        "#           offline. Requires Node + Chromium shared libs (see SKILL.md).\n"
+        "#           offline. Requires mmdc on PATH and Chromium shared libs.\n"
         "#   kroki — POST diagrams to https://kroki.io/mermaid/svg. Needs internet,\n"
         "#           no local toolchain.\n"
         "#   none  — render mermaid blocks as code listings, no diagram.\n"

@@ -16,9 +16,8 @@ status: current
 <!-- Frontmatter rules:
      - `prd_version` MUST equal the current PRD's `version` at the moment
        this plan was last reconciled. Drift-check compares them.
-     - When the PRD pivots, this plan is stale. Either re-emit the plan
-       (bumping `version`, syncing `prd_version`, refreshing `last_aligned`)
-       or run the `pivot` skill which does it for you.
+     - Mark this plan stale when requirements change. On reconciliation
+       bump `version`, sync `prd_version` and refresh `last_aligned`.
      - `status: superseded` when a newer plan version replaces this one. -->
 
 

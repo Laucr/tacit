@@ -3,7 +3,7 @@
 // Use: node detect_dependencies.js <old-hash> <new-hash>
 "use strict";
 
-const { execSync } = require("child_process");
+const { execFileSync } = require("child_process");
 
 const oldHash = process.argv[2];
 const newHash = process.argv[3];
@@ -61,7 +61,7 @@ function parseGoMod(content) {
  */
 function getGoModAt(hash) {
   try {
-    return execSync(`git show ${hash}:go.mod`, { encoding: "utf8" });
+    return execFileSync("git", ["show", `${hash}:go.mod`], { encoding: "utf8" });
   } catch {
     return "";
   }

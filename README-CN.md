@@ -6,43 +6,18 @@
 
 ## 概览
 
-本仓库包含 **16 个独立技能**，旨在简化软件开发工作流。
+Tacit 包含 **11 个技能**，其中 10 个属于 `core`，可选的 `vec-memory` 提供长期记忆。
 
-### 上手与维护
-
-- **[warmup](./warmup/SKILL.md)** — 代码库上手。探索仓库结构、提取 Go 编码约定，并整理为兼容 Claude 的开发规则文件。
-- **[scout](./scout/SKILL.md)** — 代码库漂移检测。对比 Git 历史、Go 源码与已保存的约定，识别结构变化、约定偏离和接口修改。
-- **[charter](./charter/SKILL.md)** — 记忆同步。根据已批准的 scout 漂移报告更新约定、规则与项目记忆，并压缩历史记录。
-
-### 设计与实现
-
-- **[blueprint](./blueprint/SKILL.md)** — 实现前设计工作流。探索代码库、起草 PRD、制定实施计划，坚持先设计后编码。
-- **[builder](./builder/SKILL.md)** — 按规格构建功能。接收 PRD 或实施计划并产出可运行代码。
-- **[ui-antislop](./ui-antislop/SKILL.md)** — 构建或改进前端界面，审查实际渲染效果，按用户选择修复并验证。可用 `/ui-antislop audit 结账流程`（Codex 中用 `$ui-antislop`）。
-- **[pivot](./pivot/SKILL.md)** — 处理中途需求变更。把变更记录到 `.claude/amendments/<slug>-r<N>.md`，就地修改 PRD 并提升版本号，同时将现有计划、构建报告和 bailiff 结论标记为过期。它补上了 SOP 所缺少的“第五个动词”。
-- **[code-analyze](./code-analyze/SKILL.md)** — 架构代码分析工具，支持项目/API/模块/函数级交互式范围选择、快速/深度模式、框架无关的发现流程，以及由 `tokei` 驱动的指标统计。报告输出到 `.claude/analyses/`。**前置依赖：** `tokei`（[安装说明](https://github.com/XAMPPRocky/tokei#installation)）。
-
-### 验证
-
-- **[bailiff](./bailiff/SKILL.md)** — 规格驱动的验证与契约级测试。检查实现是否符合规格，执行 Go 代码质量检查，并扫描代码树（含 `.claude/`、`.agent/`）中泄露的本机路径、密钥以及未采纳方案的残留注释。
-- **[plumb](./plumb/SKILL.md)** — 对比 PRD、计划、构建报告和 bailiff 产物的版本，指出哪些功能的计划、构建或结论已经过期。它是只读传感器，不会修改文件；builder 和 bailiff 会在预检阶段自动调用它。
-- **[inquest](./inquest/SKILL.md)** — 在验证结论或部署之后展开调查，包含两种模式：**smoke**（对比 PRD ↔ 代码 ↔ 冒烟结果，判断故障属于代码缺陷、规格缺口、规格过期还是环境问题）和 **triage**（逐项核验 bailiff 报告，限定在问题指向的文件内修复真实问题、驳回误报，并更新报告状态）。不会调用其他技能。
-
-### 事后复盘
-
-- **[distill](./distill/SKILL.md)** — 周期性的跨仓库元审查。读取磁盘上的全部 bailiff 报告，把零散问题抽象为命名明确、反复出现的失效模式和可机械执行的防护规则，保存为带日期的 `bailiff-lessons-YYYY-MM-DD.md`。它只在 SOP 闭环之后运行，是其他技能产物的下游消费者而非依赖；只读取 bailiff 报告，不读取被审计的源码。其他技能不应调用 distill，但 distill 可以引用其他技能的目录（例如 bailiff 的 `references/perf-pitfalls.md`），以保持摘要中的标识符稳定。
-
-### 报告
-
-- **[herald](./herald/SKILL.md)** — 将 bailiff、builder 或 scout 的 Markdown 报告渲染为采用 nothing-design 设计语言的单文件 HTML。通过内联 CSS 复刻 `@vibes/nothing-ui` token，无需 React、构建步骤或远程资源；支持单报告和多报告合集模式。
-
-### 学习
-
-- **[ladder](./ladder/SKILL.md)** — 用 `/ladder <问题>`（Codex 中为 `$ladder <问题>`）梳理所需的前置知识，跳过已掌握的部分，逐步补齐缺口。每一步都用小问题确认理解，最后回到原问题给出解答。
-
-### 实用工具
-
-- **[json-to-schema](./json-to-schema/SKILL.md)** — 将示例 `.json` 文件转换为 draft-07 JSON Schema。能够推断类型、把共享子结构提取为 `$ref` 定义，并添加日期时间、HTML、签名 URL 等语义标注；附带验证脚本。
+- **[blueprint](./blueprint/SKILL.md)** — 创建、修订或审查带版本号的需求和实施计划。
+- **[scout](./scout/SKILL.md)** — 记录项目约定、检查偏移并应用已审核的决定。适用于多种技术栈，另提供 Go 专用检测器。
+- **[plumb](./plumb/SKILL.md)** — 比对文档版本，识别过时的计划、构建报告和验证结论。
+- **[bailiff](./bailiff/SKILL.md)** — 对照需求验证实现，提供可追溯的问题记录和静态检查。
+- **[inquest](./inquest/SKILL.md)** — 调查运行时故障，核实问题后再修复。
+- **[distill](./distill/SKILL.md)** — 从多份独立的验证报告中找出重复问题并提出预防措施。
+- **[herald](./herald/SKILL.md)** — 把报告渲染为使用本地资源的 HTML。自动模式只在本地渲染图表，需显式选择才会使用 Kroki。
+- **[ui-antislop](./ui-antislop/SKILL.md)** — 在任意技术栈中构建、改进或审查前端界面。
+- **[ladder](./ladder/SKILL.md)** — 从学习者缺失的前置知识入手，逐步解释目标概念。
+- **[json-to-schema](./json-to-schema/SKILL.md)** — 根据样本推导 JSON Schema 并验证结果。
 
 ### 长期记忆：Honcho
 
@@ -57,43 +32,23 @@
 
 ## 快速开始工作流
 
-典型开发流程如下：
+日常修复和小功能可以直接实现并验证受影响的行为。项目需要保留正式记录时再选择相应的流程。
 
-```
-0. warmup       → 熟悉代码库并提取约定
-1. blueprint    → 生成 PRD 和实施计划
-2. builder      → 按规格实现（plumb 预检）
-3. bailiff      → 验证实现是否符合规格（plumb 预检）
-4. scout        → 变更落地后检测约定漂移
-5. charter      → 将批准的漂移更新写入记忆（scout 的配套技能）
-6. code-analyze → 记录架构（可选）
-7. herald       → 将上述报告渲染为可分享的 HTML（可选）
-```
+- 需要跟踪的任务可用 `blueprint create` 创建需求和计划，或复用已批准的计划。用 `plumb` 检查版本，实现后记录[构建证据](./blueprint/references/build-report-template.md)，再用 `bailiff` 验证。只读审查使用 `blueprint review`。
+- 需求变化时用 `blueprint amend` 追加修订记录、保留需求编号并标记过时的文档。
+- 持续跟踪项目约定时，先运行一次 `scout init`，再用 `scout inspect` 检查偏移。审核建议后才用 `scout apply` 推进基线。
 
-完成闭环后，定期运行：
+### 从 16 个技能升级
 
-```
-*. distill      → 汇总磁盘上的全部 bailiff 报告，生成带日期的经验文件。
-                  仅用于复盘，位于 SOP 下游，不参与 SOP 内部流程。
-```
+| 原技能 | 现用方式 |
+|---|---|
+| `warmup` | 直接探索代码，或用 `scout init` 保存基线。 |
+| `charter` | 用 `scout apply` 应用已审核的更改，按需压缩历史记录。 |
+| `pivot` | 用 `blueprint amend` 修订需求。 |
+| `builder` | 直接实现。[开发路由](./.policy/core/dev-routes.md)保留了需要跟踪的任务所需的版本检查、构建证据和账本更新。 |
+| `code-analyze` | 直接分析。可选用[分析模板](./blueprint/references/analysis-template.md)和[指标脚本](./blueprint/scripts/collect_metrics.sh)，只有脚本需要 `tokei`。 |
 
-当实现过程中规格发生变化时：
-
-```
-*. pivot        → 提升 PRD 版本、记录变更，并将计划/构建/bailiff 标记为过期
-*. plumb        → 只读检测：哪些功能产物已经过期？
-```
-
-当真实环境与规格不符，或 bailiff 留下未解决的问题时：
-
-```
-*. inquest      → smoke 模式：三方对比（PRD 怎么说 ↔ 代码怎么做 ↔ 冒烟看到了什么），
-                  判断代码缺陷、规格过期、规格缺口或环境问题。
-                  triage 模式：核验每个 bailiff 发现、修复真实问题、
-                  驳回其余问题并更新报告状态。自身不会运行 pivot 或 bailiff。
-```
-
-Blueprint、builder 和 bailiff 通过**上下文账本**自动交换信息：blueprint 的决策会传递给 builder，builder 的偏离会传递给 bailiff，而 bailiff 的结论会反馈到下一轮 blueprint。每个产物的 frontmatter（PRD 的 `version`、计划的 `prd_version`、构建/bailiff 的 `prd_version` 和 `plan_version`）是 `plumb` 与 `pivot` 在需求演进过程中保持整条链路可信的依据。
+运行 `bash .scripts/install.sh --dry-run` 预览升级。同步前请备份对托管副本的本地修改。重新运行安装器将移除已退役的技能、刷新副本并更新路由。
 
 长期记忆工作流（在 `honcho` 技能内部路由）：
 
@@ -123,23 +78,9 @@ Memboard 是一个独立的 Vite + React 应用。默认情况下，其开发服
 
 ## 跨技能记忆
 
-各技能通过目标项目中的 `.claude/memory/` 文件共享上下文：
+Scout 在 `.claude/memory/current.md` 中记录基线，将偏移报告存入 `.claude/memory/history/drift/`。只有已应用的报告才会参与历史压缩。
 
-```
-.claude/memory/
-├── current.md              # 代码库状态快照（提交、结构、已知异味）
-├── context-ledger.md       # 跨技能上下文交换（约 35 行，覆盖式写入）
-└── history/
-    ├── drift/              # Scout 漂移报告（由 charter 压缩）
-    ├── ledger-archive.md   # 账本归档
-    └── smells-archive.md   # 异味归档
-```
-
-- **`current.md`** — 由 scout/charter 维护，记录最近已知的提交哈希和代码库状态。
-- **`context-ledger.md`** — 由 blueprint、builder、bailiff 和 inquest 维护。每个技能完成时会覆盖自己的区段，而非持续追加，因此文件始终保持精简。Scout 通过它区分计划内变更与意外漂移。
-- **`history/`** — charter 会压缩旧的漂移报告和账本归档，防止历史记录无限增长。
-
-账本 CLI 与不变量：[charter/scripts/ledger.py](./charter/scripts/ledger.py)
+[账本工具](./plumb/scripts/ledger.py)维护 `.claude/memory/context-ledger.md`，更新时只替换对应区段并归档旧内容。实现结果继续写入 `Builder` 区段，已有项目无需迁移。安装核心技能时会一并安装[文档验证工具](./plumb/scripts/validate_artifacts.py)和账本工具。
 
 ## 安装
 
@@ -156,7 +97,7 @@ bash .scripts/install.sh --uninstall                         # 卸载全部内�
 
 默认情况下，安装器会把每个技能目录以**符号链接**方式接入 `<vendor>/skills/`。因此，在本仓库执行 `git pull` 后，技能的*内容*变更会立即传播到所有已接入的厂商。重新运行 `install.sh` 主要用于同步技能*集合*的变化（上游新增或删除技能），以及重新生成策略文件和 Agent 包装器。在不支持符号链接的文件系统上可使用 `--mode copy`；复制模式下，重新运行也会更新技能内容，因此 `installer.yaml` 中记录的已安装版本会参与判断。
 
-`--check` 会报告重复运行将带来的变化：符号链接模式下检查损坏或缺失的链接，复制模式下检查版本漂移，两种模式都会检查策略和路由文件是否缺失、过期或冲突，以及 Agent 包装器是否冲突。退出码 0 表示已同步，无需操作；非 0 表示再次运行可解决问题。
+`--check` 会报告重复运行将带来的变化：符号链接模式下检查损坏或缺失的链接，复制模式下检查内容和版本漂移，两种模式都会检查策略和路由文件是否缺失、过期或冲突，以及 Agent 包装器是否冲突。退出码 0 表示已同步，无需操作；非 0 表示再次运行可解决问题。
 
 ### 策略与路由
 
@@ -249,7 +190,7 @@ python .scripts/migrate-configs.py --check    # 若已完成迁移则返回 0
 6. **记录路径。** 每个持久化配置的技能都必须在其 `SKILL.md` 的 Setup 章节中注明准确路径，并在 README 的“配置/当前已注册”列表中同步更新。
 7. **配置文件不得包含密钥。** Token、密码、API Key 等必须放在环境变量中，或通过用户管理的 `auth.env_file` 引用。`~/.config/tacit-skills/` 下的 YAML/JSON 应当可以安全备份到个人 Git 仓库而不泄露凭据。
 
-无需持久化任何内容的技能（大多数技能，包括 `pivot`、`bailiff`、`blueprint`、`builder`、`charter`、`code-analyze`、`distill`、`inquest`、`json-to-schema`、`ladder`、`plumb`、`scout`、`ui-antislop` 和 `warmup`）不应在 `~/.config/tacit-skills/` 下创建文件。能保持无状态时就保持无状态。
+无状态技能不应在 `~/.config/tacit-skills/` 下创建文件。
 
 ## 仓库布局
 

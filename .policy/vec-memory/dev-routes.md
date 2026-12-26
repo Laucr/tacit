@@ -1,26 +1,29 @@
 # dev-routes.md — standard development routes
 
 Maps task types to **tacit-skills** under [`CLAUDE.md`](./CLAUDE.md).
-Recall first at task start, save memory at the end with consent.
 
 ## Route table
 
 | Intent | Route | Notes |
 |---|---|---|
-| Before / after any task | `honcho` (`recall` / `remember`) | Pull context upfront; persist durable facts with consent (`setup`/`status`/`session`/`forget`/`config` to administer). |
-| First time on a repo | `warmup` | Extract conventions into `.claude/rules/` + `current.md`. |
-| New feature | `blueprint` → `builder` → `bailiff` (→ `herald`) | Run `plumb` pre-flight on in-flight work; use `charter/scripts/ledger.py` inside the loop. |
-| Build, refine, or audit a frontend UI | `ui-antislop` | Apply the checklist within scope. Audit read-only and implement only selected fixes. |
-| Mid-flight spec change | `plumb` → `pivot` | Bumps PRD, logs `.claude/amendments/<slug>-r<N>.md`, marks downstream stale. |
-| Verify existing code | `bailiff` (→ `herald`) | Supports subagent transport via `.agents/bailiff.md`. |
-| Post-deploy failure / bailiff triage | `inquest` | Smoke mode (3-way diff) or triage mode (scoped fixes + status flip). Supports `.agents/inquest.md`. |
-| Codebase drift sync | `scout` → (user review) → `charter` | Only `charter` mutates `.claude/rules/` and `current.md`. |
-| Architecture doc | `code-analyze` (→ `herald`) | Outputs `.claude/analyses/YYYYMMDD_<level>_<target>.md`. |
+| Retrieve or save durable context | `honcho` | Recall relevant context. Remember only with consent. |
+| Bug fix, refactor or ordinary feature | Implement directly | Explore as needed, run relevant tests and report the outcome. |
+| Complex or tracked feature | `blueprint create` → implementation → `bailiff` | Reuse approved specs. Use `blueprint review` for a read-only plan check. |
+| Requirements change | `blueprint amend` → `plumb` | Preserve section IDs, record amendments and check downstream drift. |
+| Build, refine, or audit a frontend UI | `ui-antislop` | Apply within scope. Audit read-only and implement only selected fixes. |
+| Verify against a spec | `bailiff` | Supports subagent transport via `.agents/bailiff.md`. |
+| Runtime failure or finding triage | `inquest` | Diagnose first. Scope fixes to authorized findings. Supports `.agents/inquest.md`. |
+| Track project conventions | `scout init` → `scout inspect` → review → `scout apply` | Only apply approved decisions. |
+| Architecture analysis | Explore directly | Optional `blueprint/references/analysis-template.md` and `blueprint/scripts/collect_metrics.sh`. |
+| Share reports | `herald` | Render locally by default. |
 | Learn from prerequisites | `ladder` | Use on request (`/ladder <question>`) or when a missing prerequisite clearly blocks understanding. |
-| Derive JSON Schema | `json-to-schema` | Runs `generate_schema.js` + `validate_schema.js`. |
-| Periodic retrospective | `distill` | Downstream-only rollup of `.claude/reports/*bailiff*.md`. |
+| Derive JSON Schema | `json-to-schema` | Generate and validate against the sample. |
+| Retrospective | `distill` | Group recurring findings across independent reports. |
 
-## Cross-skill state
-- `.claude/memory/context-ledger.md` — managed via `charter/scripts/ledger.py` (overwrite + archive).
-- `.claude/{prds,plans,reports}/` — version-checked by `plumb/scripts/drift_check.py`, schema-checked by `.scripts/validate_artifacts.py`.
-- `.claude/amendments/` — append-only; never edit prior `-r<N>.md`.
+## Implementing a versioned plan
+
+Run these commands from the project using paths relative to the installed skills directory. Use the same project-local `.claude/` artifact paths across clients.
+
+1. Read `python3 plumb/scripts/ledger.py read` and run `python3 plumb/scripts/drift_check.py --feature <slug>`. Reconcile a stale plan before relying on it. A stale build or verdict indicates work to repeat.
+2. Implement and test against the agreed requirements. Record version pins, files changed, test evidence and deviations in `.claude/reports/<slug>-build.md` using `blueprint/references/build-report-template.md`.
+3. Run `python3 plumb/scripts/validate_artifacts.py <report>`. Update the existing implementation section with `python3 plumb/scripts/ledger.py update --section Builder --text "<slug, result, deviations>"`. Preserve the ledger section name for compatibility.

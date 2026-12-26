@@ -19,7 +19,7 @@ status: current
 **Spec:** .claude/prds/<slug>.md (v<version>, or "unversioned legacy")
 **Surfaced in:** smoke | staging | prod | code-review
 **Date:** <today>
-**Diagnosis:** code-bug | spec-stale | spec-gap | environment
+**Diagnosis:** code-bug | spec-stale | spec-gap | environment | inconclusive
 
 ## What smoke saw
 
@@ -52,11 +52,11 @@ status: current
   something different. Spec stays. Fix code.
 
   SPEC STALE: Code matches what smoke saw. PRD describes older behavior
-  the team moved past. Run pivot to update PRD; decide separately whether
+  the team moved past. Run blueprint amend to update PRD; decide separately whether
   the code is now correct.
 
   SPEC GAP: PRD did not specify this case. Code does something arbitrary;
-  smoke caught it. Run pivot to add the requirement, then decide whether
+  smoke caught it. Run blueprint amend to add the requirement, then decide whether
   the existing code satisfies it.
 
   ENVIRONMENT: PRD = code = bailiff verdict. Failure is in config, upstream
@@ -67,9 +67,9 @@ status: current
 
 ## Suggested next step
 
-- [ ] <one specific action — fix file:line | run pivot | investigate config>
-- [ ] <if pivot: re-run bailiff afterward>
-- [ ] <if pivot: rebuild affected phases>
+- [ ] <one specific action — fix file:line | run blueprint amend | investigate config>
+- [ ] <if blueprint amend: re-run bailiff afterward>
+- [ ] <if blueprint amend: rebuild affected phases>
 
 ## Open questions
 

@@ -27,7 +27,7 @@ if (!historyDir) {
 
 /**
  * List all drift report files (non-compacted, non-archive).
- * Returns sorted by name (which sorts by timestamp since format is {branch}-{hash}-{timestamp}.md).
+ * Only explicitly applied reports can be compacted. Sort by the timestamp suffix.
  */
 function listReports() {
   let files;
@@ -39,8 +39,12 @@ function listReports() {
   }
 
   return files
-    .filter(f => f.endsWith(".md") && !f.startsWith("_"))
-    .sort();
+    .filter(f => !f.startsWith("_") && /-\d{8}T\d{4}\.md$/.test(f))
+    .filter(f => {
+      const text = fs.readFileSync(path.join(historyDir, f), "utf8");
+      return text.match(/^\*\*Status:\*\*[ \t]*(.+)$/m)?.[1].trim() === "APPLIED";
+    })
+    .sort((a, b) => a.slice(-16).localeCompare(b.slice(-16)));
 }
 
 /**
@@ -97,7 +101,7 @@ function extractReportSummary(filePath) {
     date,
     commit,
     severity,
-    status: status || "APPLIED",
+    status,
     structural,
     convention,
     dependency,
@@ -257,8 +261,8 @@ function run() {
     }
   }
 
-  if (summaries.length === 0) {
-    process.stderr.write("No valid reports to compact.\n");
+  if (summaries.length !== toCompact.length || !summaries.length) {
+    process.stderr.write("Cannot read all reports selected for compaction.\n");
     process.exit(1);
   }
 

@@ -13,20 +13,19 @@ Verifies implementation against spec. Adversarial stance: enforce what the spec 
 
 ## Workflow
 
-1. **Pre-flight & Ledger**
+1. **Pre-flight & Ledger** — resolve helper paths from the installed skills directory.
    - Run `python3 plumb/scripts/drift_check.py --feature <slug>`. If `STALE`, flag before verifying.
-   - Read context ledger: `python3 charter/scripts/ledger.py read`.
+   - Read context ledger: `python3 plumb/scripts/ledger.py read`.
 
 2. **Phase 1 — Expectation Checklist (Spec-First, Code-Second)**
    - Read PRD, plan, and build report ONLY — do NOT read implementation bodies yet.
    - Extract concrete, testable expectations (happy path, error/edge cases, state/side effects, Trade-offs, Not Doing) with PRD `§id` citations.
    - If the spec involves DB/Mongo/Kafka/Spark/Rainbow or hot-path retry/concurrency budgets, read `references/perf-pitfalls.md` and add matching pitfalls (`### F<n>: perf-pitfall #<N> — <short title>`).
-   - Interactive mode: confirm checklist with user before proceeding.
+   - Resolve material ambiguities before testing. Use established acceptance criteria directly.
 
 3. **Phase 1.5 — Static Checks**
-   - Run universal checks: `node bailiff/scripts/common/check_{local_paths,secrets,prethink}.js` (default scan covers tracked files + `.claude/`, `.agent/`, `.agents/`).
-   - For Go repos, run `node bailiff/scripts/go/check_{logging,errors,context,defer}.js <changed.go...>`.
-   - Any `error`-severity static finding blocks `PASS` (enforced by `.scripts/validate_artifacts.py`). Never echo raw secret literals in the report.
+   - From the target project run `bash bailiff/scripts/check_all.sh [changed.go ...]` using the installed script path. This runs all common checks over tracked files and harness directories, plus all four Go checks when given changed Go paths. Review every JSON line. Exit 1 indicates findings. Investigate checker errors before issuing a verdict.
+   - Any `error`-severity static finding blocks `PASS` (enforced by `plumb/scripts/validate_artifacts.py`). Never echo raw secret literals in the report.
 
 4. **Phase 2 — Contract Tests**
    - Read ONLY contract surfaces (protos, OpenAPI, exported signatures, existing test fixtures/helpers) — never implementation bodies.
@@ -40,5 +39,5 @@ Verifies implementation against spec. Adversarial stance: enforce what the spec 
 6. **Phase 4 — Verdict, Validate & Ledger**
    - Write report using `references/bailiff-report-template.md`.
    - Verdict: `PASS` (0 `FAIL`, 0 `error` static), `PARTIAL` (core works, some failures), `FAIL` (critical/majority unmet).
-   - Validate: `python3 .scripts/validate_artifacts.py <report>`.
-   - Update ledger: `python3 charter/scripts/ledger.py update --section Bailiff --text "- **<slug>** (<date>, <commit>): <verdict> — <key findings>"`.
+   - Validate: `python3 plumb/scripts/validate_artifacts.py <report>`.
+   - Update ledger: `python3 plumb/scripts/ledger.py update --section Bailiff --text "- **<slug>** (<date>, <commit>): <verdict> — <key findings>"`.

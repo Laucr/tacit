@@ -493,7 +493,7 @@ render_policy() {
     if [[ "$file" == "$entry" ]]; then
         inline=1
         sed "1s/claude\.md/$entry/" "$dir/CLAUDE.md" || return 1
-        printf '\nUse the installed skills directly. Resolve skill scripts from the installed skill directory and keep shared `.claude/` artifacts in the project.\n\n'
+        printf '\n'
     fi
     awk -v entry="$entry" -v inline="$inline" '
         inline && /^## Route table/ { started=1 }
@@ -562,7 +562,7 @@ is_our_agent_file() {
 # ---- plan model ------------------------------------------------------------
 #
 # Plan is stored as bash arrays of records, one index per action:
-#   PLAN_OP[i]       add | keep | prune | conflict
+#   PLAN_OP[i]       add | update | keep | prune | conflict
 #                    | policy_add | policy_keep | policy_conflict | policy_prune
 #                    | agent_add | agent_keep | agent_conflict | agent_prune
 #   PLAN_VENDOR[i]   vendor name
@@ -619,7 +619,13 @@ build_plan() {
             elif [[ -e "$target" ]]; then
                 # For copy mode with our marker: keep/upgrade. Otherwise conflict.
                 if [[ "$CFG_MODE" == "copy" && -f "$target/.tacit-installed" ]]; then
-                    plan_add keep "$vname" "$s" "$target"
+                    if diff -qr -x .tacit-installed -x __pycache__ -x .DS_Store "$src" "$target" >/dev/null; then
+                        plan_add keep "$vname" "$s" "$target"
+                    elif [[ $? == 1 ]]; then
+                        plan_add update "$vname" "$s" "$target"
+                    else
+                        die "cannot compare installed skill $target"
+                    fi
                 else
                     plan_add conflict "$vname" "$s" "$target"
                 fi
@@ -772,6 +778,7 @@ print_plan() {
         local marker c
         case "$op" in
             add)              marker='+ add     '; c="$c_add" ;;
+            update)           marker='~ update  '; c="$c_add" ;;
             keep)             marker='= keep    '; c="$c_keep" ;;
             prune)            marker='- prune   '; c="$c_prune" ;;
             conflict)         marker='! conflict'; c="$c_conflict" ;;
@@ -791,6 +798,30 @@ print_plan() {
 }
 
 # Execute the plan.
+# Stage on the same filesystem. Leave the installed skill intact if copying fails.
+install_skill_copy() {
+    local src="$1" target="$2" stage
+    stage="$(mktemp -d "$(dirname "$target")/.tacit-copy.XXXXXX")" || return 1
+    if ! cp -R "$src" "$stage/new" || ! touch "$stage/new/.tacit-installed"; then
+        rm -rf "$stage"
+        return 1
+    fi
+    if [[ -e "$target" || -L "$target" ]]; then
+        if [[ -L "$target" || ! -f "$target/.tacit-installed" ]] || ! mv "$target" "$stage/old"; then
+            rm -rf "$stage"
+            return 1
+        fi
+    fi
+    if ! mv "$stage/new" "$target"; then
+        if [[ -d "$stage/old" ]]; then
+            mv "$stage/old" "$target" || die "restore previous skill from $stage/old"
+        fi
+        rm -rf "$stage"
+        return 1
+    fi
+    rm -rf "$stage"
+}
+
 execute_plan() {
     local added=0 pruned=0 conflicts=0 policy_written=0 agents_written=0 agents_pruned=0 backups=()
     # Avoid activating an incomplete route/policy pair or migrating just one file.
@@ -812,13 +843,11 @@ execute_plan() {
 
         case "$op" in
             keep) ;;
-            add)
-                mkdir -p "$(dirname "$target")"
+            add|update)
+                mkdir -p "$(dirname "$target")" || return 1
                 local src="$REPO_ROOT/$sname"
                 if [[ "$CFG_MODE" == "copy" ]]; then
-                    rm -rf "$target"
-                    cp -R "$src" "$target"
-                    : > "$target/.tacit-installed"
+                    install_skill_copy "$src" "$target" || return 1
                 else
                     ln -sfn "$src" "$target"
                 fi
@@ -835,13 +864,12 @@ execute_plan() {
             conflict)
                 if (( DO_FORCE )); then
                     local bak="$target.tacit-backup.$(date +%s)"
-                    mv "$target" "$bak"
+                    mv "$target" "$bak" || return 1
                     backups+=("$bak")
                     mkdir -p "$(dirname "$target")"
                     local src2="$REPO_ROOT/$sname"
                     if [[ "$CFG_MODE" == "copy" ]]; then
-                        cp -R "$src2" "$target"
-                        : > "$target/.tacit-installed"
+                        install_skill_copy "$src2" "$target" || return 1
                     else
                         ln -sfn "$src2" "$target"
                     fi
@@ -1266,7 +1294,7 @@ do_check() {
     local skill_diffs=0 policy_diffs=0 agent_diffs=0 agent_prunes=0 conflicts=0 i
     for (( i=0; i<${#PLAN_OP[@]}; i++ )); do
         case "${PLAN_OP[$i]}" in
-            add|prune)          skill_diffs=$((skill_diffs+1)) ;;
+            add|update|prune)   skill_diffs=$((skill_diffs+1)) ;;
             conflict)           conflicts=$((conflicts+1)) ;;
             policy_add|policy_prune) policy_diffs=$((policy_diffs+1)) ;;
             policy_conflict)    conflicts=$((conflicts+1)) ;;
@@ -1290,7 +1318,7 @@ do_check() {
 
     local out_of_sync=0
     if (( skill_diffs > 0 )); then
-        info "skill-set drift: $skill_diffs symlink(s) to add or prune — rerun to sync"
+        info "skill-set drift: $skill_diffs skill(s) to add, update or prune — rerun to sync"
         out_of_sync=1
     fi
     if (( policy_diffs > 0 )); then

@@ -3,7 +3,7 @@
 **Feature:** <slug>
 **Date:** <today>
 **PRD version:** <old> → <new>
-**Class:** clarification | additive | pivot
+**Class:** clarification | additive | breaking
 **Source:** user-feedback | discovery | smoke-failure | code-review | incident
 
 ## What changed
@@ -22,7 +22,7 @@ the change verbatim, quote it.>
 
 ## Old behavior → new behavior
 
-<!-- Concrete, side-by-side. This is what a builder reading r<N> needs
+<!-- Concrete, side-by-side. This is what an implementer reading r<N> needs
      to understand exactly what to change. -->
 
 | Aspect | Before | After |

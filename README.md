@@ -6,36 +6,18 @@ A cohesive toolkit of AI-powered skills—and their companion app bundles—for 
 
 ## Overview
 
-This repository contains **16 independent skills** designed to streamline software development workflows.
+Tacit includes **11 skills**. Ten belong to `core`. The optional `vec-memory` group adds long-term memory.
 
-### Onboarding & Maintenance
-- **[warmup](./warmup/SKILL.md)** — Codebase onboarding. Explore repo structure, extract Go conventions, and distill them into a Claude-compatible development rule file.
-- **[scout](./scout/SKILL.md)** — Codebase drift detection. Compare git history and Go sources against stored conventions to flag structural changes, convention deviations, and interface modifications.
-- **[charter](./charter/SKILL.md)** — Memory sync. Apply approved scout drift reports to update conventions, rules, and project memory. Includes history compaction.
-
-### Design & Implementation
-- **[blueprint](./blueprint/SKILL.md)** — Pre-implementation design workflow. Explore codebase, draft PRDs, create implementation plans—design-first approach before coding.
-- **[builder](./builder/SKILL.md)** — Build features from specifications. Takes PRDs or implementation plans and produces working code.
-- **[ui-antislop](./ui-antislop/SKILL.md)** — Build or refine frontend interfaces, audit rendered screens, and verify selected fixes. Try `/ui-antislop audit the checkout flow` (`$ui-antislop` in Codex).
-- **[pivot](./pivot/SKILL.md)** — Handle a mid-flight requirements pivot. Captures the change in `.claude/amendments/<slug>-r<N>.md`, edits the PRD in place with a version bump, and marks the existing plan / build report / bailiff verdict as stale. The "fifth verb" the SOP was missing.
-- **[code-analyze](./code-analyze/SKILL.md)** — Architectural code analysis tool with interactive scoping (project/API/module/function levels), quick/deep depth modes, framework-neutral discovery, and `tokei`-powered metrics. Reports output to `.claude/analyses/`. **Prerequisite:** `tokei` ([install](https://github.com/XAMPPRocky/tokei#installation)).
-
-### Verification
-- **[bailiff](./bailiff/SKILL.md)** — Spec-driven verification with contract-level testing. Validates implementations against specifications, runs Go quality checks, and scans the tree (including `.claude/` / `.agent/`) for leaked local paths, secrets, and leftover unchosen-path comments.
-- **[plumb](./plumb/SKILL.md)** — Compare versions on PRD / plan / build / bailiff artifacts and report which features have stale plans, builds, or verdicts. Read-only sensor — never modifies files. Auto-invoked by builder and bailiff as a pre-flight check.
-- **[inquest](./inquest/SKILL.md)** — Post-verdict / post-deploy investigation with two modes: **smoke** (three-way diff PRD ↔ code ↔ smoke, diagnose whether the failure is a code bug, spec gap, spec-stale, or environment issue) and **triage** (walk a bailiff report's findings, independently verify each, fix the real ones in place — scoped to files the finding names — and flip the bailiff report's status to reflect what actually happened). Never invokes other skills.
-
-### After-action retrospective
-- **[distill](./distill/SKILL.md)** — Periodic cross-repo meta-review. Reads every bailiff report on disk and abstracts individual findings into named, recurring failure modes with mechanically enforceable guardrails, saved as a dated `bailiff-lessons-YYYY-MM-DD.md`. Runs *after* the SOP loop, never inside it — a downstream consumer of other skills' outputs, not a dependency. Reads only bailiff reports, never audited source. No other skill should call distill; distill may reference other skills' catalogues (e.g., bailiff's `references/perf-pitfalls.md`) to preserve stable identifiers across digests.
-
-### Reporting
-- **[herald](./herald/SKILL.md)** — Render bailiff/builder/scout markdown reports into a single self-contained HTML file styled with the nothing-design language. Mirrors `@vibes/nothing-ui` tokens via inline CSS — no React, no build step, no remote fetches. Single-report and multi-report bundle modes.
-
-### Learning
-- **[ladder](./ladder/SKILL.md)** — Use `/ladder <question>` (`$ladder <question>` in Codex) to map prerequisites, skip what you already know, and work through each gap with a quick check before returning to your question.
-
-### Utilities
-- **[json-to-schema](./json-to-schema/SKILL.md)** — Convert a sample `.json` file into a draft-07 JSON Schema definition. Infers types, factors shared sub-structures into `$ref` definitions, and adds semantic annotations (datetime, HTML, signed URLs). Includes a validation script.
+- **[blueprint](./blueprint/SKILL.md)** — Create, amend or review versioned requirements and implementation plans.
+- **[scout](./scout/SKILL.md)** — Record project conventions, inspect drift and apply reviewed decisions across stacks. Extra detectors are available for Go.
+- **[plumb](./plumb/SKILL.md)** — Find stale plans, builds and verdicts by comparing artifact versions.
+- **[bailiff](./bailiff/SKILL.md)** — Verify implementation against requirements with traceable findings and static checks.
+- **[inquest](./inquest/SKILL.md)** — Investigate runtime failures and triage findings before fixing them.
+- **[distill](./distill/SKILL.md)** — Find recurring problems across independent verification reports and propose preventive checks.
+- **[herald](./herald/SKILL.md)** — Render reports as HTML with local assets. Automatic diagram rendering stays local. Kroki requires explicit selection.
+- **[ui-antislop](./ui-antislop/SKILL.md)** — Build, refine or audit frontend interfaces in any stack.
+- **[ladder](./ladder/SKILL.md)** — Explain a topic by working back to the learner’s missing prerequisites.
+- **[json-to-schema](./json-to-schema/SKILL.md)** — Infer JSON Schema from samples and validate the result.
 
 ### Long-term Memory: Honcho
 
@@ -50,45 +32,23 @@ Together with **Memboard** in [`.pkg/memboard`](./.pkg/memboard/), it provides b
 
 ## Quick Start Workflow
 
-The typical development workflow is:
+For everyday fixes and small features, implement directly and verify the affected behavior. Use a formal workflow when the project needs a durable record.
 
-```
-0. warmup       → Onboard to codebase, extract conventions
-1. blueprint    → Generate PRD & implementation plan
-2. builder      → Implement from spec   (plumb pre-flight)
-3. bailiff      → Verify implementation matches spec   (plumb pre-flight)
-4. scout        → Detect drift from conventions (after changes land)
-5. charter      → Apply approved drift updates to memory (companion to scout)
-6. code-analyze → Document architecture (optional)
-7. herald       → Render any of the above reports into shareable HTML (optional)
-```
+- For tracked work, use `blueprint create` or reuse an approved plan. Check versions with `plumb`, implement, record [build evidence](./blueprint/references/build-report-template.md) and verify with `bailiff`. Use `blueprint review` for a read-only review.
+- When requirements change, use `blueprint amend` to append an amendment, preserve requirement IDs and flag stale work.
+- For ongoing convention tracking, run `scout init` once, then `scout inspect`. Review the recommendations before `scout apply` advances the baseline.
 
-After the loop, periodically:
+### Upgrading from 16 skills
 
-```
-*. distill      → Roll up every bailiff report on disk into a dated
-                  lessons file. Retrospective only — runs downstream of
-                  the SOP, never inside it.
-```
+| Previous skill | Use now |
+|---|---|
+| `warmup` | Explore directly, or use `scout init` to save a baseline. |
+| `charter` | `scout apply` for reviewed changes and optional history compaction. |
+| `pivot` | `blueprint amend`. |
+| `builder` | Implement directly. The [development routes](./.policy/core/dev-routes.md) preserve version checks, build evidence and ledger updates for tracked work. |
+| `code-analyze` | Explore directly. The [analysis template](./blueprint/references/analysis-template.md) and [metrics script](./blueprint/scripts/collect_metrics.sh) are optional. Only the script needs `tokei`. |
 
-When the spec moves while implementation is in flight:
-
-```
-*. pivot        → Bump the PRD, log the delta, mark plan/build/bailiff stale
-*. plumb        → Read-only sensor: which features have stale artifacts?
-```
-
-When the real world disagrees with the spec, or bailiff leaves open findings:
-
-```
-*. inquest      → smoke mode: three-way diff (PRD says ↔ code does ↔ smoke saw)
-                  → diagnose code-bug vs spec-stale vs spec-gap vs environment.
-                  triage mode: verify each bailiff finding, fix the real ones in
-                  place (scoped to named files), reject the rest, flip the
-                  bailiff report's status. Never runs pivot or bailiff itself.
-```
-
-Blueprint, builder, and bailiff exchange context automatically via the **context ledger** — blueprint decisions inform builder, builder divergences inform bailiff, and bailiff verdicts feed back into the next blueprint cycle. The frontmatter on each artifact (PRD `version`, plan `prd_version`, build/bailiff `prd_version` + `plan_version`) is what `plumb` and `pivot` read to keep the chain honest as requirements evolve.
+Run `bash .scripts/install.sh --dry-run` to preview the upgrade. Back up local changes to managed copies before syncing. Rerun the installer to remove retired skills, refresh copies and update routes.
 
 For long-term memory (routed inside `honcho`):
 
@@ -118,23 +78,9 @@ Memboard is a standalone Vite + React application. By default its development se
 
 ## Cross-Skill Memory
 
-Skills share context through files in `.claude/memory/` (created in target projects):
+Scout tracks the baseline in `.claude/memory/current.md` and stores drift reports under `.claude/memory/history/drift/`. Only applied reports qualify for compaction.
 
-```
-.claude/memory/
-├── current.md              # Codebase state snapshot (commit, structure, known smells)
-├── context-ledger.md       # Cross-skill context exchange (~35 lines, overwrite-based)
-└── history/
-    ├── drift/              # Scout drift reports (compacted by charter)
-    ├── ledger-archive.md   # Archived ledger entries
-    └── smells-archive.md   # Archived smell entries
-```
-
-- **`current.md`** — maintained by scout/charter. Tracks the last-known commit hash and codebase state.
-- **`context-ledger.md`** — maintained by blueprint, builder, bailiff, and inquest. Each skill overwrites its own section on completion (never appends), keeping the file small. Scout reads it to distinguish planned changes from drift.
-- **`history/`** — charter compacts old drift reports and ledger archives to prevent unbounded growth.
-
-Full ledger CLI & invariants: [charter/scripts/ledger.py](./charter/scripts/ledger.py)
+The [ledger utility](./plumb/scripts/ledger.py) maintains `.claude/memory/context-ledger.md`. Each update replaces one section and archives its previous contents. The `Builder` section still records implementation results so existing projects need no migration. The [artifact validator](./plumb/scripts/validate_artifacts.py) ships alongside the ledger in every core install.
 
 ## Installation
 
@@ -151,7 +97,7 @@ bash .scripts/install.sh --uninstall                     # remove everything and
 
 By default the installer **symlinks** each skill dir into `<vendor>/skills/`, so `git pull` in this repo propagates skill *content* changes to every wired vendor instantly. Reruns of `install.sh` are for changes to the skill *set* (a skill added/removed upstream) and for re-emitting the policy and agent-wrapper files. Use `--mode copy` on filesystems without symlink support — in copy mode a rerun also updates the skill content itself, so the installed version tracked in `installer.yaml` matters.
 
-`--check` reports what a rerun would change: dangling or missing symlinks in symlink mode; version drift in copy mode; and missing, outdated, or conflicting policies and routes in either mode. It also reports agent wrapper conflicts. Exit 0 = in sync (nothing to do), non-zero = a rerun would resolve something.
+`--check` reports what a rerun would change: dangling or missing symlinks in symlink mode; content and version drift in copy mode; and missing, outdated, or conflicting policies and routes in either mode. It also reports agent wrapper conflicts. Exit 0 = in sync (nothing to do), non-zero = a rerun would resolve something.
 
 ### Policies and routes
 
@@ -242,7 +188,7 @@ Constraints every new skill must follow if it needs to **persist anything in the
 6. **Document the path.** Every skill that persists config must mention the exact path in its `SKILL.md` Setup section, and the README's "Configuration / Currently registered" list must be updated in the same change.
 7. **No secrets in the config file.** Tokens, passwords, API keys, etc. belong in env vars (or a user-managed `auth.env_file` reference); the YAML/JSON in `~/.config/tacit-skills/` should be safe to back up to a personal git repo without leaking credentials.
 
-A skill that does not need to persist anything (most of them — `pivot`, `bailiff`, `blueprint`, `builder`, `charter`, `code-analyze`, `distill`, `inquest`, `json-to-schema`, `ladder`, `plumb`, `scout`, `ui-antislop`, `warmup`) should not create any file under `~/.config/tacit-skills/`. Stay stateless when you can.
+Stateless skills should leave `~/.config/tacit-skills/` untouched.
 
 ## Repository layout
 

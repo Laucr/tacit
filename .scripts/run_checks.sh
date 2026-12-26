@@ -24,7 +24,7 @@ node bailiff/scripts/go/selftest.js
 echo "==> installer tests"
 bash .scripts/test-install.sh
 
-echo "==> repo unit tests (plumb, herald, ledger, inquest, artifacts, json-to-schema, honcho)"
+echo "==> repo unit tests"
 python3 -m unittest discover -s .scripts/tests -v
 
 echo "ALL CHECKS PASSED"

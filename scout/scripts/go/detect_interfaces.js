@@ -3,7 +3,7 @@
 // Use: node detect_interfaces.js <old-hash> <new-hash> <file1.go> [file2.go ...]
 "use strict";
 
-const { execSync } = require("child_process");
+const { execFileSync } = require("child_process");
 const path = require("path");
 
 const oldHash = process.argv[2];
@@ -94,7 +94,7 @@ function extractExports(content) {
  */
 function getFileAt(hash, filePath) {
   try {
-    return execSync(`git show ${hash}:${filePath}`, { encoding: "utf8" });
+    return execFileSync("git", ["show", `${hash}:${filePath}`], { encoding: "utf8" });
   } catch {
     return "";
   }

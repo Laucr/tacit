@@ -18,7 +18,7 @@ status: current
      - `prd_version` and `plan_version` capture what the implementation was
        built against. Drift-check compares these to the live PRD/plan.
      - When the PRD or plan moves forward without a re-build, this report's
-       status should flip to `stale`. The `pivot` skill does this for you.
+       status should flip to `stale`. The `blueprint amend` mode does this for you.
      - `status` is one of: current | stale | superseded.
      - A new build report (after a re-build) gets a new `version` and a fresh
        `last_aligned`. The old report is moved to status: superseded. -->

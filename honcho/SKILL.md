@@ -1,6 +1,6 @@
 ---
 name: honcho
-description: Unified self-hosted Honcho long-term memory skill. Routes internally across recall (semantic search or recent listing — invoke proactively at the start of substantive tasks), remember (save durable user preferences, project facts, architectural decisions, and standing instructions with user consent), and manage (bootstrap Docker Compose sidecar, check health/status, switch active session scope, inspect config, or delete memories).
+description: Unified self-hosted Honcho long-term memory skill. Routes internally across recall (semantic search or recent listing — use when prior context matters), remember (save durable user preferences, project facts, architectural decisions, and standing instructions with user consent), and manage (bootstrap Docker Compose sidecar, check health/status, switch active session scope, inspect config, or delete memories).
 ---
 
 # Honcho — Long-Term Memory
@@ -22,7 +22,7 @@ Pick the route matching the user's intent (or proactive lifecycle trigger):
 
 ## Route: Recall
 - Run `python3 <skill-dir>/scripts/honcho.py recall "<query>"` (semantic search with recent fallback) or `recall --list` (recent memories in the active session).
-- **Proactive recall:** run at the start of substantive tasks, before proposing tooling/architecture, or when the user references prior decisions.
+- **Proactive recall:** retrieve relevant decisions when the user references prior work or project history would materially affect the task.
 - **Integrate silently:** apply recalled context naturally without dumping raw memory lists unless asked.
 - **Current chat wins:** if current instructions contradict a stale memory, obey current chat and offer to remove the stale entry via `honcho forget`.
 

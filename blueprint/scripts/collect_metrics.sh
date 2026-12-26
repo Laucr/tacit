@@ -4,19 +4,20 @@
 # Output: JSON to stdout (pipe-friendly), markdown table to stderr (for report embedding)
 set -euo pipefail
 
-TARGET_DIR="${1:-.}"
+TARGET_DIR="."
+if [[ $# -gt 0 && "$1" != --* ]]; then TARGET_DIR="$1"; shift; fi
 SCOPE=""
 
 # Parse --scope flag
-shift || true
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --scope)
+      [[ $# -ge 2 ]] || { echo "Missing --scope directory" >&2; exit 2; }
       SCOPE="$2"
       shift 2
       ;;
     *)
-      shift
+      echo "Unknown option: $1" >&2; exit 2
       ;;
   esac
 done
@@ -35,7 +36,7 @@ fi
 
 # Check tokei is available
 if ! command -v tokei &>/dev/null; then
-  echo "{\"error\": \"tokei not installed. Run check_prerequisites.sh first.\"}" >&1
+  echo "{\"error\": \"Install tokei to collect optional metrics.\"}" >&1
   exit 1
 fi
 
@@ -54,7 +55,7 @@ fi
 if command -v node &>/dev/null; then
   # Use node to parse and restructure the tokei JSON
   node -e "
-    const data = JSON.parse(process.argv[1]);
+    const data = JSON.parse(require('fs').readFileSync(0, 'utf8'));
     const languages = [];
     let totalFiles = 0, totalCode = 0, totalComments = 0, totalBlanks = 0;
 
@@ -80,7 +81,7 @@ if command -v node &>/dev/null; then
     languages.sort((a, b) => b.code - a.code);
 
     const result = {
-      scan_directory: '$SCAN_DIR',
+      scan_directory: process.argv[1],
       total_files: totalFiles,
       total_code: totalCode,
       total_comments: totalComments,
@@ -102,7 +103,7 @@ if command -v node &>/dev/null; then
     }
     lines.push('| **Total** | **' + totalFiles + '** | **' + totalCode + '** | **' + totalComments + '** | **' + totalBlanks + '** |');
     process.stderr.write(lines.join('\n') + '\n');
-  " "$TOKEI_JSON"
+  " "$SCAN_DIR" <<< "$TOKEI_JSON"
 else
   # Fallback: output raw tokei JSON and run tokei again for human-readable table
   echo "$TOKEI_JSON"

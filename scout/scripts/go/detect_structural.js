@@ -3,7 +3,7 @@
 // Use: node detect_structural.js <old-hash> <new-hash>
 "use strict";
 
-const { execSync } = require("child_process");
+const { execFileSync } = require("child_process");
 const path = require("path");
 
 const oldHash = process.argv[2];
@@ -16,18 +16,26 @@ if (!oldHash || !newHash) {
 
 /**
  * Run git diff --name-status between two commits for Go files.
- * Returns lines like: "A\tpkg/new/file.go" or "R090\told.go\tnew.go"
+ * Keep paths containing spaces or tabs intact.
  */
 function gitDiffNameStatus(oldH, newH) {
   try {
-    const out = execSync(
-      `git diff --name-status ${oldH}..${newH} -- '*.go'`,
+    const out = execFileSync(
+      "git", ["diff", "--name-status", "-z", `${oldH}..${newH}`, "--", "*.go"],
       { encoding: "utf8", maxBuffer: 10 * 1024 * 1024 }
     );
-    return out.trim().split("\n").filter(Boolean);
+    const fields = out.split("\0");
+    const changes = [];
+    for (let i = 0; i < fields.length && fields[i];) {
+      const status = fields[i++];
+      const change = [status, fields[i++]];
+      if (/^[RC]/.test(status)) change.push(fields[i++]);
+      changes.push(change);
+    }
+    return changes;
   } catch (e) {
     process.stderr.write(`git diff failed: ${e.message}\n`);
-    return [];
+    process.exit(2);
   }
 }
 
@@ -39,6 +47,18 @@ function packageDir(filePath) {
   return path.dirname(filePath);
 }
 
+function hasGoFiles(hash, pkg) {
+  const tree = pkg === "." ? hash : `${hash}:${pkg}`;
+  // A missing directory and an existing directory without Go files both
+  // indicate that this package was absent at the compared revision.
+  if (pkg !== ".") {
+    const entry = execFileSync("git", ["--literal-pathspecs", "ls-tree", "-d", hash, "--", pkg]);
+    if (!entry.length) return false;
+  }
+  const files = execFileSync("git", ["ls-tree", "--name-only", "-z", tree], { encoding: "utf8" });
+  return files.split("\0").some(file => file.endsWith(".go"));
+}
+
 function run() {
   const lines = gitDiffNameStatus(oldHash, newHash);
   if (lines.length === 0) {
@@ -46,11 +66,10 @@ function run() {
   }
 
   // Track changes per package
-  const packageChanges = {}; // packageDir → { added: [], deleted: [], modified: [], renamed: [] }
+  const packageChanges = Object.create(null); // packageDir → { added: [], deleted: [], modified: [], renamed: [] }
   const allPackages = new Set();
 
-  for (const line of lines) {
-    const parts = line.split("\t");
+  for (const parts of lines) {
     const status = parts[0];
 
     if (status === "A") {
@@ -107,9 +126,7 @@ function run() {
 
     // Check if this is an entirely new package (only additions, no other changes)
     if (totalAdded > 0 && totalDeleted === 0 && totalModified === 0 && totalRenamed === 0) {
-      // Check if this package existed in the old commit
-      try {
-        execSync(`git ls-tree ${oldHash} -- "${pkg}/"`, { encoding: "utf8" });
+      if (hasGoFiles(oldHash, pkg)) {
         // Package existed — these are just new files in existing package
         for (const file of changes.added) {
           hasFindings = true;
@@ -122,7 +139,7 @@ function run() {
             message: `New file added to existing package: ${file}`
           }) + "\n");
         }
-      } catch {
+      } else {
         // Package didn't exist — this is a new package
         hasFindings = true;
         process.stdout.write(JSON.stringify({
@@ -139,13 +156,7 @@ function run() {
 
     // Check if package is entirely removed (only deletions)
     if (totalDeleted > 0 && totalAdded === 0 && totalModified === 0 && totalRenamed === 0) {
-      // Check if any Go files remain in this package at the new commit
-      try {
-        const remaining = execSync(
-          `git ls-tree ${newHash} -- "${pkg}/" | grep "\\.go$"`,
-          { encoding: "utf8" }
-        );
-        if (!remaining.trim()) throw new Error("empty");
+      if (hasGoFiles(newHash, pkg)) {
         // Some files remain — just individual deletions
         for (const file of changes.deleted) {
           hasFindings = true;
@@ -158,7 +169,7 @@ function run() {
             message: `File deleted from package: ${file}`
           }) + "\n");
         }
-      } catch {
+      } else {
         // No Go files remain — package removed
         hasFindings = true;
         process.stdout.write(JSON.stringify({
